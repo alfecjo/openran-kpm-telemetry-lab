@@ -1,5 +1,7 @@
 package br.com.openran.telemetry.controller;
 
+import br.com.openran.telemetry.model.TelemetryEntity;
+import br.com.openran.telemetry.repository.TelemetryRepository;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -7,7 +9,6 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 @RestController
@@ -15,9 +16,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @CrossOrigin(origins = "*")
 public class TelemetryController {
 
-    private final ConcurrentLinkedDeque<KpmTelemetryEvent> history = new ConcurrentLinkedDeque<>();
+    private final TelemetryRepository repository;
     private final CopyOnWriteArrayList<SseEmitter> emitters = new CopyOnWriteArrayList<>();
-    private static final int MAX_HISTORY = 100;
+
+    public TelemetryController(TelemetryRepository repository) {
+        this.repository = repository;
+    }
 
     public record KpmTelemetryEvent(
             long timestampMs,
@@ -32,12 +36,13 @@ public class TelemetryController {
 
     @PostMapping
     public ResponseEntity<Void> ingestTelemetry(@RequestBody KpmTelemetryEvent event) {
-        history.addFirst(event);
-        while (history.size() > MAX_HISTORY) {
-            history.removeLast();
-        }
+        TelemetryEntity entity = new TelemetryEntity(
+                event.timestampMs(), event.ueId(), event.throughputDlKbps(),
+                event.throughputUlKbps(), event.e2LatencyUs(), event.slaThresholdKbps(),
+                event.status(), event.recommendation()
+        );
+        repository.save(entity);
 
-        // Notifica todos os clientes Angular conectados via SSE em tempo real
         for (SseEmitter emitter : emitters) {
             try {
                 emitter.send(SseEmitter.event().name("kpm-event").data(event));
@@ -45,13 +50,17 @@ public class TelemetryController {
                 emitters.remove(emitter);
             }
         }
-
         return ResponseEntity.accepted().build();
     }
 
     @GetMapping
     public List<KpmTelemetryEvent> getRecentTelemetry() {
-        return List.copyOf(history);
+        return repository.findTop50ByOrderByTimestampMsDesc().stream()
+                .map(e -> new KpmTelemetryEvent(
+                        e.getTimestampMs(), e.getUeId(), e.getThroughputDlKbps(),
+                        e.getThroughputUlKbps(), e.getE2LatencyUs(), e.getSlaThresholdKbps(),
+                        e.getStatus(), e.getRecommendation()))
+                .toList();
     }
 
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

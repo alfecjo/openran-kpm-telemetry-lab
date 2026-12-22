@@ -1,3 +1,4 @@
+import { environment } from "../environments/environment";
 import { Component, OnInit, OnDestroy, signal, computed, inject, PLATFORM_ID } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 
@@ -157,8 +158,7 @@ export class App implements OnInit, OnDestroy {
   ngOnInit(): void {
     if (!isPlatformBrowser(this.platformId)) return;
 
-    const apiHost = window.location.hostname;
-    const baseUrl = `http://${apiHost}:8080/api/v1/telemetry`;
+    const baseUrl = environment.apiUrl;
 
     fetch(baseUrl)
       .then(res => res.json())

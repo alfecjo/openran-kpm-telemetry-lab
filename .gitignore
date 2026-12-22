@@ -17,3 +17,6 @@ dashboard-angular/.angular/
 .vscode/
 .idea/
 .DS_Store
+
+# variáveis de ambiente
+*.env

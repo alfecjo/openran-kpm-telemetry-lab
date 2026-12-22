@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: openran-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: openran_telemetry
+      POSTGRES_USER: ${POSTGRES_USER:-openran}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-openran_secret}
+    volumes:
+      - openran_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openran -d openran_telemetry"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  telemetry-api:
+    image: ghcr.io/alfecjo/openran-telemetry-api:latest
+    build:
+      context: ./backend-java
+    container_name: openran-telemetry-api
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/openran_telemetry
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-openran}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-openran_secret}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend-nginx:
+    image: ghcr.io/alfecjo/openran-dashboard-angular:latest
+    build:
+      context: ./dashboard-angular
+    container_name: openran-frontend-nginx
+    restart: unless-stopped
+    ports:
+      - "8089:80"
+    depends_on:
+      - telemetry-api
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: openran-cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - frontend-nginx
+
+volumes:
+  openran_pgdata:
