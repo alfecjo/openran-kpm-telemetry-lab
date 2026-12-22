@@ -10,6 +10,9 @@ This laboratory demonstrates how a custom **C++17 xApp** connected to a **Near-R
 
 ![Open RAN KPM Telemetry Dashboard](docs/dashboard-preview.png)
 
+### Live Terminal & Near-RT RIC Execution (C++17 xApp + E2 Agent)
+![Open RAN Near-RT RIC Live Execution](docs/demo.gif)
+
 ## Architecture
 
 ```mermaid
