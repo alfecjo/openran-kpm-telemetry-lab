@@ -1,0 +1,6 @@
+cat << 'EOF' > ~/openran-lab/openran-kpm-telemetry-lab/.clang-format
+BasedOnStyle: Google
+IndentWidth: 4
+ColumnLimit: 100
+AllowShortFunctionsOnASingleLine: Empty
+EOF

@@ -1,0 +1,19 @@
+# C++ / CMake
+build/
+*.o
+*.so
+*.a
+
+# Java / Spring Boot
+backend-java/target/
+*.jar
+
+# Angular / Node
+dashboard-angular/node_modules/
+dashboard-angular/dist/
+dashboard-angular/.angular/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
