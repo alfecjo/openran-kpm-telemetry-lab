@@ -21,15 +21,17 @@ services:
       context: ./backend-java
     container_name: openran-telemetry-api
     restart: unless-stopped
+    env_file:
+      - .env
     ports:
       - "8080:8080"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/openran_telemetry
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-openran}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-openran_secret}
-    depends_on:
-      postgres:
-        condition: service_healthy
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://mittag1001.com,https://mittag1001.com,http://localhost:8089,http://localhost:4200}
+
+
 
   frontend-nginx:
     image: ghcr.io/alfecjo/openran-dashboard-angular:latest
