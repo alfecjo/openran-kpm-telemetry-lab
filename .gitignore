@@ -1,8 +1,10 @@
 # C++ / CMake
 build/
+.cache/
 *.o
 *.so
 *.a
+
 
 # Java / Spring Boot
 backend-java/target/
@@ -20,3 +22,6 @@ dashboard-angular/.angular/
 
 # variáveis de ambiente
 *.env
+
+# demais
+README_ROTINA_LAB.txt.cache/

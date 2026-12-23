@@ -35,6 +35,23 @@ export interface KpmTelemetryEventDto {
   };
 }
 
+export interface RicControlActionDto {
+  actionId: string;
+  correlationId: string;
+  ueId: number;
+  cellId?: string;
+  policyId?: string;
+  triggerReason: string;
+  actionType: string;
+  payloadSent: string;
+  requestStatus: string;
+  executionResult: string | null;
+  beforeMetricsJson: string | null;
+  afterMetricsJson: string | null;
+  createdAtMs: number;
+  completedAtMs: number | null;
+}
+
 @Component({
   selector: 'app-root',
   standalone: true,
@@ -43,8 +60,8 @@ export interface KpmTelemetryEventDto {
     <div class="dashboard-container">
       <header class="topbar">
         <div>
-          <h1>Open RAN Near-RT RIC — E2SM-KPM Telemetry <span class="version-tag">v1.0</span></h1>
-          <p class="subtitle">Monitoramento de Enlace 5G / FWA & Diagnóstico de Causa Raiz em Tempo Real (ARM64)</p>
+          <h1>Open RAN Near-RT RIC — Closed-Loop KPM + E2SM-RC <span class="version-tag">v2.0</span></h1>
+          <p class="subtitle">Telemetria E2SM-KPM, Diagnóstico de Causa Raiz & Controle Determinístico E2SM-RC (ARM64)</p>
         </div>
         <div class="connection-badge" [class.connected]="isConnected()">
           <span class="dot"></span>
@@ -57,7 +74,7 @@ export interface KpmTelemetryEventDto {
           <div class="kpi-card"
                [class.degraded]="isCritical(current.evaluation.diagnosis)"
                [class.warning]="current.evaluation.diagnosis === 'INSUFFICIENT_DATA'">
-            <span class="kpi-label">Diagnóstico (UE {{ current.ueId }})</span>
+            <span class="kpi-label">Diagnóstico KPM (UE {{ current.ueId }})</span>
             <strong class="kpi-value">{{ current.evaluation.diagnosis }}</strong>
             <span class="kpi-foot">Limiar SLA: {{ current.evaluation.slaThresholdDlKbps }} kbps</span>
           </div>
@@ -81,9 +98,9 @@ export interface KpmTelemetryEventDto {
           </div>
 
           <div class="kpi-card">
-            <span class="kpi-label">Conformidade SLA (Janela {{ events().length }})</span>
-            <strong class="kpi-value">{{ slaCompliance() | number:'1.0-1' }}%</strong>
-            <span class="kpi-foot">{{ nonNormalCount() }} amostras abaixo do SLA</span>
+            <span class="kpi-label">Ações E2SM-RC Executadas</span>
+            <strong class="kpi-value">{{ controlActions().length }}</strong>
+            <span class="kpi-foot">Conformidade SLA: {{ slaCompliance() | number:'1.0-1' }}%</span>
           </div>
         </section>
 
@@ -95,10 +112,65 @@ export interface KpmTelemetryEventDto {
         </section>
       } @else {
         <div class="empty-state">
-          Aguardando pacotes E2SM-KPM v1.0 do Near-RT RIC... Verifique se a xApp C++ e o Spring Boot estão ativos.
+          Aguardando pacotes E2SM-KPM do Near-RT RIC... Verifique se a xApp C++ e o Spring Boot estão ativos.
         </div>
       }
 
+      <!-- SEÇÃO MISSÃO 2: AUDITORIA DE CONTROLE E2SM-RC -->
+      <section class="history-section">
+        <div class="section-header">
+          <h2>Auditoria de Controle E2SM-RC — Malha Fechada (Últimas {{ controlActions().length }} intervenções)</h2>
+          <span class="rc-badge">Style 1: Radio Bearer Control (QoS Flow Mapping)</span>
+        </div>
+
+        @if (controlActions().length > 0) {
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Horário</th>
+                  <th>UE ID</th>
+                  <th>Ação E2SM-RC</th>
+                  <th>Gatilho</th>
+                  <th>RIC Status</th>
+                  <th>Antes → Depois</th>
+                  <th>Eficácia</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (act of controlActions(); track act.actionId) {
+                  <tr [class.row-rollback]="act.executionResult === 'ROLLED_BACK'">
+                    <td>{{ act.createdAtMs | date:'HH:mm:ss.SSS' }}</td>
+                    <td>{{ act.ueId }}</td>
+                    <td><strong>{{ act.actionType }}</strong></td>
+                    <td>{{ act.triggerReason }}</td>
+                    <td>
+                      <span class="pill" [class.pill-danger]="act.requestStatus !== 'ACKED'">
+                        {{ act.requestStatus }}
+                      </span>
+                    </td>
+                    <td class="metrics-diff">{{ formatBeforeAfter(act) }}</td>
+                    <td>
+                      <span class="pill"
+                            [class.pill-warning]="act.executionResult === 'PENDING' || act.executionResult === 'NO_EFFECT'"
+                            [class.pill-danger]="act.executionResult === 'DEGRADED' || act.executionResult === 'FAILED'"
+                            [class.pill-rollback]="act.executionResult === 'ROLLED_BACK'">
+                        {{ act.executionResult || 'PENDING' }}
+                      </span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <div class="empty-rc">
+            Nenhuma intervenção E2SM-RC disparada ainda. O controlador atua após 3 amostras consecutivas abaixo do SLA.
+          </div>
+        }
+      </section>
+
+      <!-- SEÇÃO MISSÃO 1: HISTÓRICO DE TELEMETRIA KPM -->
       <section class="history-section">
         <h2>Histórico de Telemetria E2SM-KPM (Últimas {{ events().length }} amostras)</h2>
         <div class="table-wrapper">
@@ -143,45 +215,54 @@ export interface KpmTelemetryEventDto {
   `,
   styles: [`
     :host { display: block; background: #0f172a; color: #f8fafc; min-height: 100vh; font-family: system-ui, -apple-system, sans-serif; }
-    .dashboard-container { max-width: 1240px; margin: 0 auto; padding: 24px; }
+    .dashboard-container { max-width: 1280px; margin: 0 auto; padding: 24px; }
     .topbar { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; padding-bottom: 16px; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
-    h1 { margin: 0; font-size: 1.5rem; color: #38bdf8; display: flex; align-items: center; gap: 10px; }
+    h1 { margin: 0; font-size: 1.45rem; color: #38bdf8; display: flex; align-items: center; gap: 10px; }
     .version-tag { font-size: 0.75rem; background: #1e293b; color: #38bdf8; border: 1px solid #334155; padding: 2px 8px; border-radius: 6px; }
     .subtitle { margin: 4px 0 0; color: #94a3b8; font-size: 0.9rem; }
     .connection-badge { display: flex; align-items: center; gap: 8px; background: #1e293b; padding: 8px 14px; border-radius: 999px; font-size: 0.85rem; color: #94a3b8; }
     .connection-badge.connected { color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.3); }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
     .connected .dot { background: #4ade80; box-shadow: 0 0 8px #4ade80; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-bottom: 20px; }
-    .kpi-card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 6px; }
-    .kpi-card.degraded { border-color: #ef4444; background: rgba(127, 29, 29, 0.25); }
-    .kpi-card.warning { border-color: #f59e0b; background: rgba(120, 53, 15, 0.22); }
-    .kpi-label { font-size: 0.8rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em; }
-    .kpi-value { font-size: 1.55rem; color: #f8fafc; word-break: break-word; }
-    .kpi-card.degraded .kpi-value { color: #f87171; }
-    .kpi-card.warning .kpi-value { color: #fbbf24; }
-    .kpi-foot { font-size: 0.8rem; color: #64748b; }
-    .alert-banner { background: rgba(16, 185, 129, 0.15); border-left: 4px solid #10b981; padding: 14px 18px; border-radius: 8px; margin-bottom: 24px; font-size: 0.95rem; }
-    .alert-banner.alert-danger { background: rgba(239, 68, 68, 0.15); border-left-color: #ef4444; color: #fecaca; }
-    .alert-banner.alert-warning { background: rgba(245, 158, 11, 0.15); border-left-color: #f59e0b; color: #fde68a; }
-    .history-section h2 { font-size: 1.1rem; margin-bottom: 12px; color: #cbd5e1; }
-    .table-wrapper { overflow-x: auto; background: #1e293b; border-radius: 12px; border: 1px solid #334155; }
-    table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.9rem; }
-    th, td { padding: 12px 16px; border-bottom: 1px solid #334155; }
-    th { background: #0f172a; color: #94a3b8; font-weight: 600; }
-    .row-degraded { background: rgba(239, 68, 68, 0.08); }
-    .row-warning { background: rgba(245, 158, 11, 0.06); }
-    .pill { padding: 3px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; background: rgba(16, 185, 129, 0.2); color: #34d399; white-space: nowrap; }
-    .pill-danger { background: rgba(239, 68, 68, 0.25); color: #f87171; }
-    .pill-warning { background: rgba(245, 158, 11, 0.25); color: #fbbf24; }
-    .empty-state { text-align: center; padding: 48px; background: #1e293b; border-radius: 12px; color: #94a3b8; margin-bottom: 24px; }
-  `]
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-bottom: 20px; }
+.kpi-card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 6px; }
+.kpi-card.degraded { border-color: #ef4444; background: rgba(127, 29, 29, 0.25); }
+.kpi-card.warning { border-color: #f59e0b; background: rgba(120, 53, 15, 0.22); }
+.kpi-label { font-size: 0.8rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.04em; }
+.kpi-value { font-size: 1.55rem; color: #f8fafc; word-break: break-word; }
+.kpi-card.degraded .kpi-value { color: #f87171; }
+.kpi-card.warning .kpi-value { color: #fbbf24; }
+.kpi-foot { font-size: 0.8rem; color: #64748b; }
+.alert-banner { background: rgba(16, 185, 129, 0.15); border-left: 4px solid #10b981; padding: 14px 18px; border-radius: 8px; margin-bottom: 24px; font-size: 0.95rem; }
+.alert-banner.alert-danger { background: rgba(239, 68, 68, 0.15); border-left-color: #ef4444; color: #fecaca; }
+.alert-banner.alert-warning { background: rgba(245, 158, 11, 0.15); border-left-color: #f59e0b; color: #fde68a; }
+.history-section { margin-bottom: 28px; }
+.section-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.history-section h2 { font-size: 1.1rem; margin: 0 0 12px; color: #cbd5e1; }
+.section-header h2 { margin-bottom: 0; }
+.rc-badge { font-size: 0.78rem; background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); padding: 4px 10px; border-radius: 999px; }
+.table-wrapper { overflow-x: auto; background: #1e293b; border-radius: 12px; border: 1px solid #334155; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.88rem; }
+th, td { padding: 11px 14px; border-bottom: 1px solid #334155; }
+th { background: #0f172a; color: #94a3b8; font-weight: 600; }
+.row-degraded { background: rgba(239, 68, 68, 0.08); }
+.row-warning { background: rgba(245, 158, 11, 0.06); }
+.row-rollback { background: rgba(168, 85, 247, 0.08); }
+.metrics-diff { font-family: ui-monospace, monospace; font-size: 0.82rem; color: #e2e8f0; white-space: nowrap; }
+.pill { padding: 3px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 600; background: rgba(16, 185, 129, 0.2); color: #34d399; white-space: nowrap; }
+.pill-danger { background: rgba(239, 68, 68, 0.25); color: #f87171; }
+.pill-warning { background: rgba(245, 158, 11, 0.25); color: #fbbf24; }
+.pill-rollback { background: rgba(168, 85, 247, 0.25); color: #c084fc; }
+.empty-state, .empty-rc { text-align: center; padding: 28px; background: #1e293b; border-radius: 12px; border: 1px dashed #334155; color: #94a3b8; margin-bottom: 16px; }
+`]
 })
 export class App implements OnInit, OnDestroy {
   private platformId = inject(PLATFORM_ID);
-  private eventSource?: EventSource;
+  private kpmEventSource?: EventSource;
+  private rcEventSource?: EventSource;
 
   events = signal<KpmTelemetryEventDto[]>([]);
+  controlActions = signal<RicControlActionDto[]>([]);
   isConnected = signal<boolean>(false);
 
   latestEvent = computed(() => this.events()[0] ?? null);
@@ -198,25 +279,70 @@ export class App implements OnInit, OnDestroy {
     const sum = list.reduce((acc, item) => acc + (item.rawMetrics.throughputDlKbps ?? 0), 0);
     return sum / list.length;
   });
+
   isCritical(diagnosis: DiagnosisCode): boolean {
     return diagnosis === 'CELL_CONGESTION' || diagnosis === 'RF_INTERFERENCE';
   }
+
+  formatBeforeAfter(act: RicControlActionDto): string {
+    try {
+      const before = act.beforeMetricsJson ? JSON.parse(act.beforeMetricsJson) : null;
+      const after = act.afterMetricsJson ? JSON.parse(act.afterMetricsJson) : null;
+      const bStr = before && before.dl_kbps != null ? Number(before.dl_kbps).toFixed(2) + ' kbps' : '—';
+      if (!after || after.dl_kbps == null) {
+        return bStr + ' → aguardando...';
+      }
+      const aStr = Number(after.dl_kbps).toFixed(2) + ' kbps';
+      const delta = after.delta_pct != null
+        ? ' (' + (Number(after.delta_pct) >= 0 ? '+' : '') + Number(after.delta_pct).toFixed(1) + '%)'
+        : '';
+      return bStr + ' → ' + aStr + delta;
+    } catch {
+      return '—';
+    }
+  }
+
   ngOnInit(): void {
     if (!isPlatformBrowser(this.platformId)) return;
+
     const baseUrl = environment.apiUrl;
+    const rcBaseUrl = baseUrl.replace('/telemetry', '/control-actions');
+
     fetch(baseUrl)
       .then(res => res.json())
       .then((data: KpmTelemetryEventDto[]) => this.events.set(data))
       .catch(() => { });
-    this.eventSource = new EventSource(`${baseUrl}/stream`);
-    this.eventSource.onopen = () => this.isConnected.set(true);
-    this.eventSource.onerror = () => this.isConnected.set(false);
-    this.eventSource.addEventListener('kpm-event', (msg: MessageEvent) => {
+
+    this.kpmEventSource = new EventSource(baseUrl + '/stream');
+    this.kpmEventSource.onopen = () => this.isConnected.set(true);
+    this.kpmEventSource.onerror = () => this.isConnected.set(false);
+    this.kpmEventSource.addEventListener('kpm-event', (msg: MessageEvent) => {
       const incoming: KpmTelemetryEventDto = JSON.parse(msg.data);
       this.events.update(current => [incoming, ...current].slice(0, 50));
     });
+
+    fetch(rcBaseUrl)
+      .then(res => res.json())
+      .then((data: RicControlActionDto[]) => this.controlActions.set(data))
+      .catch(() => { });
+
+    this.rcEventSource = new EventSource(rcBaseUrl + '/stream');
+    this.rcEventSource.addEventListener('rc-action-event', (msg: MessageEvent) => {
+      const incoming: RicControlActionDto = JSON.parse(msg.data);
+      this.controlActions.update(current => {
+        const idx = current.findIndex(a => a.actionId === incoming.actionId);
+        if (idx >= 0) {
+          const copy = [...current];
+          copy[idx] = incoming;
+          return copy;
+        }
+        return [incoming, ...current].slice(0, 30);
+      });
+    });
   }
+
   ngOnDestroy(): void {
-    this.eventSource?.close();
+    this.kpmEventSource?.close();
+    this.rcEventSource?.close();
   }
 }
