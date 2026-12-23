@@ -241,10 +241,10 @@ export interface RicControlActionDto {
 .history-section h2 { font-size: 1.1rem; margin: 0 0 12px; color: #cbd5e1; }
 .section-header h2 { margin-bottom: 0; }
 .rc-badge { font-size: 0.78rem; background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); padding: 4px 10px; border-radius: 999px; }
-.table-wrapper { overflow-x: auto; background: #1e293b; border-radius: 12px; border: 1px solid #334155; }
+.table-wrapper { overflow-x: auto; overflow-y: auto; max-height: 250px; background: #1e293b; border-radius: 12px; border: 1px solid #334155; }
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.88rem; }
 th, td { padding: 11px 14px; border-bottom: 1px solid #334155; }
-th { background: #0f172a; color: #94a3b8; font-weight: 600; }
+th { position: sticky; top: 0; z-index: 2; background: #0f172a; color: #94a3b8; font-weight: 600; box-shadow: 0 1px 0 #334155; }
 .row-degraded { background: rgba(239, 68, 68, 0.08); }
 .row-warning { background: rgba(245, 158, 11, 0.06); }
 .row-rollback { background: rgba(168, 85, 247, 0.08); }
