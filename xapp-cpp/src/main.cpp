@@ -84,11 +84,19 @@ struct XappConfig {
       static_cast<uint32_t>(get_env_uint64("XAPP_RC_TRIGGER_SAMPLES", 3));
   uint32_t rc_verify_samples =
       static_cast<uint32_t>(get_env_uint64("XAPP_RC_VERIFY_SAMPLES", 3));
+  std::string a1_policy_url = get_env_str(
+      "XAPP_A1_POLICY_URL", "http://localhost:8080/api/v1/a1/policies/active");
   int64_t rc_cooldown_ms =
       static_cast<int64_t>(get_env_uint64("XAPP_RC_COOLDOWN_MS", 15000));
+  bool control_enabled = true;
+  std::string active_policy_name = "FWA Default Downlink SLA Policy";
+  int64_t last_enforced_updated_at = 0;
 };
 
 XappConfig g_cfg;
+std::mutex g_policy_mtx;
+std::atomic<bool> g_a1_stop{false};
+std::thread g_a1_thread;
 
 struct HttpOutboxItem {
   std::string url;
@@ -196,6 +204,134 @@ std::string escape_json(const std::string &s) {
     }
   }
   return oss.str();
+}
+
+size_t curl_write_to_string(void *contents, size_t size, size_t nmemb, void *userp) {
+  size_t total = size * nmemb;
+  static_cast<std::string *>(userp)->append(static_cast<char *>(contents), total);
+  return total;
+}
+
+std::optional<double> extract_json_number(const std::string &json, const std::string &key) {
+  const std::string Q(1, 34);
+  std::string pattern = Q + key + Q + ":";
+  size_t pos = json.find(pattern);
+  if (pos == std::string::npos) return std::nullopt;
+  pos += pattern.size();
+  while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) pos++;
+  size_t end = pos;
+  while (end < json.size() && (std::isdigit(json[end]) || json[end] == '.' || json[end] == '-')) end++;
+  if (end == pos) return std::nullopt;
+  try {
+    return std::stod(json.substr(pos, end - pos));
+  } catch (...) {
+    return std::nullopt;
+  }
+}
+
+std::optional<bool> extract_json_bool(const std::string &json, const std::string &key) {
+  const std::string Q(1, 34);
+  std::string pattern = Q + key + Q + ":";
+  size_t pos = json.find(pattern);
+  if (pos == std::string::npos) return std::nullopt;
+  pos += pattern.size();
+  while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) pos++;
+  if (json.compare(pos, 4, "true") == 0) return true;
+  if (json.compare(pos, 5, "false") == 0) return false;
+  return std::nullopt;
+}
+
+std::optional<std::string> extract_json_string(const std::string &json, const std::string &key) {
+  const std::string Q(1, 34);
+  std::string pattern = Q + key + Q + ":" + Q;
+  size_t pos = json.find(pattern);
+  if (pos == std::string::npos) return std::nullopt;
+  pos += pattern.size();
+  size_t end = json.find(Q, pos);
+  if (end == std::string::npos) return std::nullopt;
+  return json.substr(pos, end - pos);
+}
+
+void a1_policy_sync_worker() {
+  CURL *curl = curl_easy_init();
+  if (!curl) return;
+
+  curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 600L);
+  curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 300L);
+
+  while (!g_a1_stop.load(std::memory_order_relaxed)) {
+    std::string response_body;
+    curl_easy_setopt(curl, CURLOPT_URL, g_cfg.a1_policy_url.c_str());
+    curl_easy_setopt(curl, CURLOPT_HTTPGET, 1L);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_to_string);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response_body);
+
+    CURLcode res = curl_easy_perform(curl);
+    long http_code = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
+
+    if (res == CURLE_OK && http_code == 200 && !response_body.empty()) {
+      auto sla_opt = extract_json_number(response_body, "slaMinDlKbps");
+      auto trig_opt = extract_json_number(response_body, "triggerSamples");
+      auto ver_opt = extract_json_number(response_body, "verifySamples");
+      auto cd_opt = extract_json_number(response_body, "cooldownMs");
+      auto en_opt = extract_json_bool(response_body, "controlEnabled");
+      auto upd_opt = extract_json_number(response_body, "updatedAtMs");
+      auto status_opt = extract_json_string(response_body, "enforcementStatus");
+      auto name_opt = extract_json_string(response_body, "policyName");
+
+      if (sla_opt && trig_opt && ver_opt && cd_opt && en_opt) {
+        int64_t updated_at = upd_opt ? static_cast<int64_t>(*upd_opt) : 0;
+        bool need_ack = false;
+
+        {
+          std::lock_guard<std::mutex> lock(g_policy_mtx);
+          g_cfg.sla_min_dl_kbps = *sla_opt;
+          g_cfg.rc_trigger_samples = static_cast<uint32_t>(*trig_opt);
+          g_cfg.rc_verify_samples = static_cast<uint32_t>(*ver_opt);
+          g_cfg.rc_cooldown_ms = static_cast<int64_t>(*cd_opt);
+          g_cfg.control_enabled = *en_opt;
+          if (name_opt) g_cfg.active_policy_name = *name_opt;
+
+          if (updated_at != g_cfg.last_enforced_updated_at ||
+              (status_opt && *status_opt != "ENFORCED")) {
+            g_cfg.last_enforced_updated_at = updated_at;
+            need_ack = true;
+          }
+        }
+
+        if (need_ack) {
+          const std::string Q(1, 34);
+          std::string ack_url = g_cfg.a1_policy_url + "/ack";
+          std::string ack_payload = "{" + Q + "updatedAtMs" + Q + ":" + std::to_string(updated_at) + "}";
+
+          struct curl_slist *headers = curl_slist_append(nullptr, "Content-Type: application/json");
+          curl_easy_setopt(curl, CURLOPT_URL, ack_url.c_str());
+          curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+          curl_easy_setopt(curl, CURLOPT_POSTFIELDS, ack_payload.c_str());
+          curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(ack_payload.size()));
+          std::string discard;
+          curl_easy_setopt(curl, CURLOPT_WRITEDATA, &discard);
+
+          if (curl_easy_perform(curl) == CURLE_OK) {
+            std::cout << std::endl << "[A1-POLICY ENFORCED] Politica ativa: " << g_cfg.active_policy_name
+                      << " | SLA=" << g_cfg.sla_min_dl_kbps << " kbps"
+                      << " | Trigger=" << g_cfg.rc_trigger_samples
+                      << " | Cooldown=" << g_cfg.rc_cooldown_ms << " ms"
+                      << " | Controle=" << (g_cfg.control_enabled ? "ATIVO" : "OBSERVACAO") << std::endl;
+          }
+          curl_slist_free_all(headers);
+          curl_easy_setopt(curl, CURLOPT_HTTPHEADER, nullptr);
+        }
+      }
+    }
+
+    for (int s = 0; s < 20 && !g_a1_stop.load(std::memory_order_relaxed); ++s) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+  }
+
+  curl_easy_cleanup(curl);
 }
 
 void http_outbox_worker() {
@@ -393,6 +529,20 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
                              double dl_kbps, double ul_kbps,
                              const std::string &correlation_id,
                              int64_t now_ms) {
+  double cur_sla = 6.0;
+  uint32_t cur_trigger = 3;
+  uint32_t cur_verify = 3;
+  int64_t cur_cooldown = 15000;
+  bool cur_enabled = true;
+  {
+    std::lock_guard<std::mutex> plock(g_policy_mtx);
+    cur_sla = cur_sla;
+    cur_trigger = cur_trigger;
+    cur_verify = cur_verify;
+    cur_cooldown = cur_cooldown;
+    cur_enabled = g_cfg.control_enabled;
+  }
+
   std::lock_guard<std::mutex> lock(g_rc_mtx);
   UeControlContext &ctx = g_ue_ctrl_map[ue_id];
   const std::string Q(1, 34);
@@ -411,10 +561,10 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
 
     std::string efficacy = "UNCHANGED";
     if (pv.is_rollback) {
-      efficacy = (dl_kbps >= pv.before_dl_kbps || dl_kbps >= g_cfg.sla_min_dl_kbps)
+      efficacy = (dl_kbps >= pv.before_dl_kbps || dl_kbps >= cur_sla)
                      ? "REVERTED_VERIFIED"
                      : "REVERTED_LOW_DL";
-    } else if (delta_pct > 5.0 || dl_kbps >= g_cfg.sla_min_dl_kbps) {
+    } else if (delta_pct > 5.0 || dl_kbps >= cur_sla) {
       efficacy = "IMPROVED";
     } else if (delta_pct < -5.0) {
       efficacy = "DEGRADED";
@@ -474,7 +624,7 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
             dl_kbps,
             ul_kbps,
             now_ms,
-            g_cfg.rc_verify_samples,
+            cur_verify,
             true};
         return;
       } else {
@@ -489,14 +639,19 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
     return;
   }
 
-  if (dl_kbps < g_cfg.sla_min_dl_kbps) {
+  if (dl_kbps < cur_sla) {
     ctx.consecutive_degraded++;
   } else {
     ctx.consecutive_degraded = 0;
     return;
   }
 
-  if (ctx.consecutive_degraded < g_cfg.rc_trigger_samples) {
+  if (!cur_enabled) {
+    ctx.consecutive_degraded = 0;
+    return;
+  }
+
+  if (ctx.consecutive_degraded < cur_trigger) {
     return;
   }
 
@@ -505,13 +660,13 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
   }
 
   ctx.consecutive_degraded = 0;
-  ctx.cooldown_until_ms = now_ms + g_cfg.rc_cooldown_ms;
+  ctx.cooldown_until_ms = now_ms + cur_cooldown;
 
   std::string action_id = generate_uuid_v4();
   std::string trigger_reason =
-      std::to_string(g_cfg.rc_trigger_samples) +
+      std::to_string(cur_trigger) +
       " amostras consecutivas DL < SLA (" +
-      std::to_string(g_cfg.sla_min_dl_kbps) + " kbps)";
+      std::to_string(cur_sla) + " kbps)";
   std::string action_type = "RC_STYLE1_QOS_FLOW_MAPPING";
   std::string payload_sent = "{" + Q + "style" + Q + ":1," + Q + "drb_id" + Q + ":5," + Q + "qfi" + Q + ":10," + Q + "ind" + Q + ":1}";
 
@@ -545,7 +700,7 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
         dl_kbps,
         ul_kbps,
         now_ms,
-        g_cfg.rc_verify_samples,
+        cur_verify,
         false};
   } else {
     std::ostringstream fail_after_ss;
@@ -723,7 +878,10 @@ void process_ue_sample(UeKpmSnapshot &snap, const ue_id_e2sm_t *ue_e2sm,
   snap.source_node_id = g_cfg.source_node_id;
   snap.measurement_timestamp_ms = arrival_ms;
   snap.e2_latency_us = latency_us;
-  snap.sla_threshold_dl_kbps = g_cfg.sla_min_dl_kbps;
+  {
+    std::lock_guard<std::mutex> plock(g_policy_mtx);
+    snap.sla_threshold_dl_kbps = g_cfg.sla_min_dl_kbps;
+  }
   snap.event_id = snap.source_node_id + "-ue" + std::to_string(snap.ue_id) +
                   "-" + std::to_string(arrival_ms) + "-" + std::to_string(seq);
   compute_derived_and_diagnosis(snap);
@@ -840,6 +998,7 @@ int main(int argc, char *argv[]) {
   curl_global_init(CURL_GLOBAL_ALL);
   g_http_queue.init(g_cfg.queue_max_size);
   g_worker_thread = std::thread(http_outbox_worker);
+  g_a1_thread = std::thread(a1_policy_sync_worker);
   fr_args_t args = init_fr_args(argc, argv);
   init_xapp_api(&args);
   sleep(1);
@@ -848,7 +1007,9 @@ int main(int argc, char *argv[]) {
       nodes_guard(&nodes, free_e2_node_arr_xapp);
   if (nodes.len == 0) {
     std::cerr << "[Erro] Nenhum no E2 conectado ao Near-RT RIC.\n";
-    g_http_queue.shutdown();
+    g_a1_stop.store(true, std::memory_order_relaxed);
+  if (g_a1_thread.joinable()) g_a1_thread.join();
+  g_http_queue.shutdown();
     if (g_worker_thread.joinable())
       g_worker_thread.join();
     curl_global_cleanup();
