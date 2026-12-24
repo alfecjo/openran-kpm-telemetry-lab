@@ -428,12 +428,10 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
              << "," << Q << "delta_pct" << Q << ":" << delta_pct
              << "," << Q << "efficacy" << Q << ":" << Q << efficacy << Q << "}";
 
-    std::cout << "
-[E2SM-RC VERIFY] UE=" << ue_id
+    std::cout << std::endl << "[E2SM-RC VERIFY] UE=" << ue_id
               << " | Before=" << pv.before_dl_kbps << " kbps"
               << " -> After=" << dl_kbps << " kbps"
-              << " | Eficacia=[" << efficacy << "] | Estado=[" << final_state << "]
-";
+              << " | Eficacia=[" << efficacy << "] | Estado=[" << final_state << "]" << std::endl;
 
     enqueue_control_action_audit(
         pv.action_id, pv.correlation_id, ue_id, pv.trigger_reason,
@@ -450,8 +448,7 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
       rb_after_ss << "{" << Q + "efficacy" + Q + ":" + Q + "REVERTED_QFI_1" + Q + "}";
 
       std::cout << "[E2SM-RC ROLLBACK] UE=" << ue_id
-                << " | Revertendo QFI=10 -> QFI=1 | Protocolo=" << rb_status << "
-";
+                << " | Revertendo QFI=10 -> QFI=1 | Protocolo=" << rb_status << std::endl;
 
       enqueue_control_action_audit(
           rb_id, correlation_id, ue_id,
@@ -493,11 +490,9 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
   bool acked = send_rc_control_command(ue_e2sm, 5, 10);
   std::string req_status = acked ? "ACKED" : "REJECTED";
 
-  std::cout << "
-[E2SM-RC TRIGGER] UE=" << ue_id << " | DL=" << dl_kbps
+  std::cout << std::endl << "[E2SM-RC TRIGGER] UE=" << ue_id << " | DL=" << dl_kbps
             << " kbps | Enviando RIC_CONTROL_REQUEST (Style 1, QFI=10) -> Protocolo="
-            << req_status << "
-";
+            << req_status << std::endl;
 
   std::ostringstream before_ss, pending_after_ss;
   before_ss << std::fixed << std::setprecision(2)
