@@ -1,8 +1,8 @@
 # Open RAN Near-RT RIC — Closed-Loop KPM Telemetry & E2SM-RC Control Lab (`v2.1.0`)
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Online-brightgreen?style=for-the-badge&logo=googlechrome&logoColor=white)](https://openran.mittag1001.com)
-[![License](https://shields.io)](LICENSE)
-[![Platform](https://shields.io)](https://www.raspberrypi.com/)
+[![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Raspberry_Pi-red?style=for-the-badge&logo=raspberrypi&logoColor=white)](https://www.raspberrypi.com/)
 
 End-to-end **Open RAN Closed-Loop Control & Observability** proof-of-concept running natively on **ARM64 (Raspberry Pi 5, Ubuntu 24.04)**.
 
