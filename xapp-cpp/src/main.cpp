@@ -395,108 +395,145 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
                              int64_t now_ms) {
   std::lock_guard<std::mutex> lock(g_rc_mtx);
   UeControlContext &ctx = g_ue_ctrl_map[ue_id];
+  const std::string Q(1, 34);
+
   if (ctx.pending_verify.has_value()) {
     PendingVerification &pv = ctx.pending_verify.value();
     if (pv.samples_remaining > 1) {
       pv.samples_remaining--;
       return;
     }
+
     double delta_pct =
         (pv.before_dl_kbps > 0.01)
             ? ((dl_kbps - pv.before_dl_kbps) / pv.before_dl_kbps) * 100.0
             : 0.0;
-    std::string exec_result = "NO_EFFECT";
+
+    std::string efficacy = "UNCHANGED";
     if (delta_pct > 5.0 || dl_kbps >= g_cfg.sla_min_dl_kbps) {
-      exec_result = "IMPROVED";
+      efficacy = "IMPROVED";
     } else if (delta_pct < -5.0 && !pv.is_rollback) {
-      exec_result = "DEGRADED";
+      efficacy = "DEGRADED";
     }
+
+    std::string final_state = (efficacy == "DEGRADED") ? "ROLLED_BACK" : "EXECUTED";
+
     std::ostringstream before_ss, after_ss;
-    before_ss << std::fixed << std::setprecision(2) << R"({"dl_kbps":)"
-              << pv.before_dl_kbps << R"(,"ul_kbps":)" << pv.before_ul_kbps
-              << "}";
-    after_ss << std::fixed << std::setprecision(2) << R"({"dl_kbps":)" << dl_kbps
-             << R"(,"ul_kbps":)" << ul_kbps << R"(,"delta_pct":)" << delta_pct
-             << "}";
-    std::cout << "\n[E2SM-RC VERIFY] UE=" << ue_id
+    before_ss << std::fixed << std::setprecision(2)
+              << "{" << Q << "dl_kbps" << Q << ":" << pv.before_dl_kbps
+              << "," << Q << "ul_kbps" << Q << ":" << pv.before_ul_kbps << "}";
+    after_ss << std::fixed << std::setprecision(2)
+             << "{" << Q << "dl_kbps" << Q << ":" << dl_kbps
+             << "," << Q << "ul_kbps" << Q << ":" << ul_kbps
+             << "," << Q << "delta_pct" << Q << ":" << delta_pct
+             << "," << Q << "efficacy" << Q << ":" << Q << efficacy << Q << "}";
+
+    std::cout << "
+[E2SM-RC VERIFY] UE=" << ue_id
               << " | Before=" << pv.before_dl_kbps << " kbps"
-              << " -> After=" << dl_kbps << " kbps" << " | Resultado=["
-              << exec_result << "]\n";
+              << " -> After=" << dl_kbps << " kbps"
+              << " | Eficacia=[" << efficacy << "] | Estado=[" << final_state << "]
+";
+
     enqueue_control_action_audit(
         pv.action_id, pv.correlation_id, ue_id, pv.trigger_reason,
-        pv.action_type, pv.payload_sent, pv.request_status, exec_result,
+        pv.action_type, pv.payload_sent, pv.request_status, final_state,
         before_ss.str(), after_ss.str(), pv.created_at_ms, now_ms);
-    if (exec_result == "DEGRADED" && !pv.is_rollback) {
+
+    if (efficacy == "DEGRADED" && !pv.is_rollback) {
       std::string rb_id = generate_uuid_v4();
-      std::string rb_payload =
-          R"({"style":1,"drb_id":5,"qfi":1,"mode":"ROLLBACK"})";
+      std::string rb_payload = "{" + Q + "style" + Q + ":1," + Q + "drb_id" + Q + ":5," + Q + "qfi" + Q + ":1," + Q + "mode" + Q + ":" + Q + "ROLLBACK" + Q + "}";
       bool rb_ok = send_rc_control_command(ue_e2sm, 5, 1);
       std::string rb_status = rb_ok ? "ACKED" : "REJECTED";
+
+      std::ostringstream rb_after_ss;
+      rb_after_ss << "{" << Q + "efficacy" + Q + ":" + Q + "REVERTED_QFI_1" + Q + "}";
+
       std::cout << "[E2SM-RC ROLLBACK] UE=" << ue_id
-                << " | Revertendo QFI=10 -> QFI=1 | Status=" << rb_status
-                << "\n";
+                << " | Revertendo QFI=10 -> QFI=1 | Protocolo=" << rb_status << "
+";
+
       enqueue_control_action_audit(
           rb_id, correlation_id, ue_id,
-          "Rollback automatico: degradacao apos intervencao (" + pv.action_id +
-              ")",
+          "Rollback automatico: degradacao apos intervencao (" + pv.action_id + ")",
           "RC_STYLE1_QOS_FLOW_ROLLBACK", rb_payload, rb_status,
-          rb_ok ? "ROLLED_BACK" : "FAILED", after_ss.str(), "", now_ms, now_ms);
+          rb_ok ? "ROLLED_BACK" : "FAILED", after_ss.str(), rb_after_ss.str(), now_ms, now_ms);
     }
+
     ctx.pending_verify.reset();
     return;
   }
+
   if (dl_kbps < g_cfg.sla_min_dl_kbps) {
     ctx.consecutive_degraded++;
   } else {
     ctx.consecutive_degraded = 0;
     return;
   }
+
   if (ctx.consecutive_degraded < g_cfg.rc_trigger_samples) {
     return;
   }
+
   if (now_ms < ctx.cooldown_until_ms) {
     return;
   }
+
   ctx.consecutive_degraded = 0;
   ctx.cooldown_until_ms = now_ms + g_cfg.rc_cooldown_ms;
+
   std::string action_id = generate_uuid_v4();
-  std::string trigger_reason = std::to_string(g_cfg.rc_trigger_samples) +
-                               " amostras consecutivas DL < SLA (" +
-                               std::to_string(g_cfg.sla_min_dl_kbps) + " kbps)";
+  std::string trigger_reason =
+      std::to_string(g_cfg.rc_trigger_samples) +
+      " amostras consecutivas DL < SLA (" +
+      std::to_string(g_cfg.sla_min_dl_kbps) + " kbps)";
   std::string action_type = "RC_STYLE1_QOS_FLOW_MAPPING";
-  std::string payload_sent = R"({"style":1,"drb_id":5,"qfi":10,"ind":1})";
+  std::string payload_sent = "{" + Q + "style" + Q + ":1," + Q + "drb_id" + Q + ":5," + Q + "qfi" + Q + ":10," + Q + "ind" + Q + ":1}";
+
   bool acked = send_rc_control_command(ue_e2sm, 5, 10);
   std::string req_status = acked ? "ACKED" : "REJECTED";
-  std::cout << "\n[E2SM-RC TRIGGER] UE=" << ue_id << " | DL=" << dl_kbps
-            << " kbps | Enviando RIC_CONTROL_REQUEST (Style 1, QFI=10) -> "
-            << req_status << "\n";
-  std::ostringstream before_ss;
-  before_ss << std::fixed << std::setprecision(2) << R"({"dl_kbps":)" << dl_kbps
-            << R"(,"ul_kbps":)" << ul_kbps << "}";
+
+  std::cout << "
+[E2SM-RC TRIGGER] UE=" << ue_id << " | DL=" << dl_kbps
+            << " kbps | Enviando RIC_CONTROL_REQUEST (Style 1, QFI=10) -> Protocolo="
+            << req_status << "
+";
+
+  std::ostringstream before_ss, pending_after_ss;
+  before_ss << std::fixed << std::setprecision(2)
+            << "{" << Q << "dl_kbps" << Q << ":" << dl_kbps
+            << "," << Q << "ul_kbps" << Q << ":" << ul_kbps << "}";
+  pending_after_ss << "{" << Q << "efficacy" << Q << ":" << Q << "PENDING" << Q << "}";
+
   if (acked) {
-    enqueue_control_action_audit(action_id, correlation_id, ue_id,
-                                 trigger_reason, action_type, payload_sent,
-                                 req_status, "PENDING", before_ss.str(), "",
-                                 now_ms, std::nullopt);
-    ctx.pending_verify = PendingVerification{action_id,
-                                             correlation_id,
-                                             ue_id,
-                                             trigger_reason,
-                                             action_type,
-                                             payload_sent,
-                                             req_status,
-                                             dl_kbps,
-                                             ul_kbps,
-                                             now_ms,
-                                             g_cfg.rc_verify_samples,
-                                             false};
+    enqueue_control_action_audit(
+        action_id, correlation_id, ue_id, trigger_reason, action_type,
+        payload_sent, req_status, "OBSERVING", before_ss.str(), pending_after_ss.str(), now_ms,
+        std::nullopt);
+
+    ctx.pending_verify = PendingVerification{
+        action_id,
+        correlation_id,
+        ue_id,
+        trigger_reason,
+        action_type,
+        payload_sent,
+        req_status,
+        dl_kbps,
+        ul_kbps,
+        now_ms,
+        g_cfg.rc_verify_samples,
+        false};
   } else {
-    enqueue_control_action_audit(action_id, correlation_id, ue_id,
-                                 trigger_reason, action_type, payload_sent,
-                                 req_status, "FAILED", before_ss.str(), "",
-                                 now_ms, now_ms);
+    std::ostringstream fail_after_ss;
+    fail_after_ss << "{" << Q << "efficacy" << Q << ":" << Q << "NOT_APPLIED" << Q << "}";
+    enqueue_control_action_audit(
+        action_id, correlation_id, ue_id, trigger_reason, action_type,
+        payload_sent, req_status, "FAILED", before_ss.str(), fail_after_ss.str(), now_ms,
+        now_ms);
   }
 }
+
 struct UeKpmSnapshot {
   std::string schema_version = "1.0";
   std::string event_id;

@@ -132,9 +132,10 @@ export interface RicControlActionDto {
                   <th>UE ID</th>
                   <th>Ação E2SM-RC</th>
                   <th>Gatilho</th>
-                  <th>RIC Status</th>
+                  <th>Protocolo E2</th>
                   <th>Antes → Depois</th>
-                  <th>Eficácia</th>
+                  <th>Eficácia RAN</th>
+                  <th>Estado Final</th>
                 </tr>
               </thead>
               <tbody>
@@ -152,10 +153,18 @@ export interface RicControlActionDto {
                     <td class="metrics-diff">{{ formatBeforeAfter(act) }}</td>
                     <td>
                       <span class="pill"
-                            [class.pill-warning]="act.executionResult === 'PENDING' || act.executionResult === 'NO_EFFECT'"
-                            [class.pill-danger]="act.executionResult === 'DEGRADED' || act.executionResult === 'FAILED'"
+                            [class.pill-warning]="getEfficacy(act) === 'PENDING' || getEfficacy(act) === 'UNCHANGED' || getEfficacy(act) === 'NO_EFFECT'"
+                            [class.pill-danger]="getEfficacy(act) === 'DEGRADED' || getEfficacy(act) === 'NOT_APPLIED'"
+                            [class.pill-rollback]="getEfficacy(act) === 'REVERTED_QFI_1'">
+                        {{ getEfficacy(act) }}
+                      </span>
+                    </td>
+                    <td>
+                      <span class="pill"
+                            [class.pill-warning]="act.executionResult === 'OBSERVING' || act.executionResult === 'PENDING'"
+                            [class.pill-danger]="act.executionResult === 'FAILED'"
                             [class.pill-rollback]="act.executionResult === 'ROLLED_BACK'">
-                        {{ act.executionResult || 'PENDING' }}
+                        {{ act.executionResult || 'OBSERVING' }}
                       </span>
                     </td>
                   </tr>
@@ -282,6 +291,27 @@ export class App implements OnInit, OnDestroy {
 
   isCritical(diagnosis: DiagnosisCode): boolean {
     return diagnosis === 'CELL_CONGESTION' || diagnosis === 'RF_INTERFERENCE';
+  }
+
+  getEfficacy(act: RicControlActionDto): string {
+    try {
+      const after = act.afterMetricsJson ? JSON.parse(act.afterMetricsJson) : null;
+      if (after && after.efficacy) {
+        return after.efficacy;
+      }
+      if (act.executionResult === 'IMPROVED' || act.executionResult === 'DEGRADED') {
+        return act.executionResult;
+      }
+      if (act.executionResult === 'NO_EFFECT') {
+        return 'UNCHANGED';
+      }
+      if (act.executionResult === 'ROLLED_BACK') {
+        return 'REVERTED_QFI_1';
+      }
+      return 'PENDING';
+    } catch {
+      return 'PENDING';
+    }
   }
 
   formatBeforeAfter(act: RicControlActionDto): string {
