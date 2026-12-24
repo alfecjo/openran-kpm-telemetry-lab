@@ -574,6 +574,12 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
       efficacy = "DEGRADED";
     }
 
+    if (pv.is_rollback) {
+      // Periodo de estabilizacao obrigatorio pos-rollback (2x cooldown base)
+      ctx.cooldown_until_ms = std::max(ctx.cooldown_until_ms, now_ms + (cur_cooldown * 2));
+      ctx.consecutive_degraded = 0;
+    }
+
     std::string final_state = pv.is_rollback
                                   ? "ROLLED_BACK"
                                   : ((efficacy == "DEGRADED") ? "ROLLED_BACK" : "EXECUTED");

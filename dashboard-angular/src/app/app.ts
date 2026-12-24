@@ -90,7 +90,7 @@ export interface A1PolicyDto {
         <div>
           <h1>
             Open RAN Near-RT RIC — Closed-Loop KPM + E2SM-RC + A1
-            <span class="version-tag">v3.0.0</span>
+            <span class="version-tag">v3.1.0</span>
           </h1>
           <p class="subtitle">
             Telemetria E2SM-KPM, Controle Determinístico E2SM-RC
@@ -321,23 +321,10 @@ export interface A1PolicyDto {
           </div>
 
           <div class="kpi-card">
-            <span class="kpi-label">
-              Eficácia Controle E2SM-RC
-            </span>
-
-            <strong class="kpi-value">
-              {{ rcEfficacyRate() | number:'1.0-1' }}%
-            </strong>
-
+            <span class="kpi-label">Eficácia Controle E2SM-RC</span>
+            <strong class="kpi-value">{{ rcEfficacyStats().rate | number:'1.0-1' }}%</strong>
             <span class="kpi-foot">
-              Conformidade SLA:
-              {{
-                slaCompliance() != null
-                  ? (slaCompliance()! | number:'1.0-1') + '%'
-                  : 'N/A'
-              }}
-              ({{ validSlaSamples() }} amostras válidas)
-              • {{ controlActions().length }} ações RC
+              {{ rcEfficacyStats().improved }}/{{ rcEfficacyStats().evaluated }} avaliadas ({{ rcEfficacyStats().excluded }} excluídas: rollback/obs) • SLA: {{ slaCompliance() | number:'1.0-1' }}%
             </span>
           </div>
         </section>
@@ -970,22 +957,17 @@ export class App implements OnInit, OnDestroy {
     return (compliant / validSamples.length) * 100;
   });
 
-  rcEfficacyRate = computed(() => {
-    const evaluated = this.controlActions().filter(
-      action =>
-        action.actionType === 'RC_STYLE1_QOS_FLOW_MAPPING' &&
-        action.executionResult !== null &&
-        action.executionResult !== 'OBSERVING' &&
-        action.executionResult !== 'PENDING'
+  rcEfficacyStats = computed(() => {
+    const all = this.controlActions();
+    const evaluated = all.filter(
+      a => a.actionType === 'RC_STYLE1_QOS_FLOW_MAPPING' &&
+           a.executionResult !== 'OBSERVING' &&
+           a.executionResult !== 'PENDING'
     );
-
-    if (evaluated.length === 0) return 0;
-
-    const improved = evaluated.filter(
-      action => this.getEfficacy(action) === 'IMPROVED'
-    ).length;
-
-    return (improved / evaluated.length) * 100;
+    const improved = evaluated.filter(a => this.getEfficacy(a) === 'IMPROVED').length;
+    const excluded = all.length - evaluated.length;
+    const rate = evaluated.length === 0 ? 0 : (improved / evaluated.length) * 100;
+    return { rate, improved, evaluated: evaluated.length, excluded };
   });
 
   avgDlKbps = computed(() => {
