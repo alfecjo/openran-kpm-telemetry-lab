@@ -492,7 +492,7 @@ void enqueue_control_action_audit(
       << Q << "correlationId" << Q << ":" << Q << escape_json(correlation_id) << Q << ","
       << Q << "ueId" << Q << ":" << ue_id << ","
       << Q << "cellId" << Q << ":" << Q << escape_json(g_cfg.source_node_id) << Q << ","
-      << Q << "policyId" << Q << ":" << Q << "SLA_DL_MIN_POLICY_V1" << Q << ","
+      << Q << "policyId" << Q << ":" << Q << escape_json(g_cfg.active_policy_name) << Q << ","
       << Q << "triggerReason" << Q << ":" << Q << escape_json(trigger_reason) << Q << ","
       << Q << "actionType" << Q << ":" << Q << escape_json(action_type) << Q << ","
       << Q << "payloadSent" << Q << ":" << Q << escape_json(payload_sent) << Q << ","
@@ -534,13 +534,17 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
   uint32_t cur_verify = 3;
   int64_t cur_cooldown = 15000;
   bool cur_enabled = true;
+  std::string cur_policy_name = "FWA Default Downlink SLA Policy";
+  int64_t cur_policy_ver = 0;
   {
     std::lock_guard<std::mutex> plock(g_policy_mtx);
-    cur_sla = cur_sla;
-    cur_trigger = cur_trigger;
-    cur_verify = cur_verify;
-    cur_cooldown = cur_cooldown;
+    cur_sla = g_cfg.sla_min_dl_kbps;
+    cur_trigger = g_cfg.rc_trigger_samples;
+    cur_verify = g_cfg.rc_verify_samples;
+    cur_cooldown = g_cfg.rc_cooldown_ms;
     cur_enabled = g_cfg.control_enabled;
+    cur_policy_name = g_cfg.active_policy_name;
+    cur_policy_ver = g_cfg.last_enforced_updated_at;
   }
 
   std::lock_guard<std::mutex> lock(g_rc_mtx);
@@ -663,12 +667,13 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
   ctx.cooldown_until_ms = now_ms + cur_cooldown;
 
   std::string action_id = generate_uuid_v4();
-  std::string trigger_reason =
-      std::to_string(cur_trigger) +
-      " amostras consecutivas DL < SLA (" +
-      std::to_string(cur_sla) + " kbps)";
+  std::ostringstream trig_ss;
+  trig_ss << std::fixed << std::setprecision(2)
+          << "[" << cur_policy_name << "] " << cur_trigger
+          << " amostras DL < " << cur_sla << " kbps (cd=" << cur_cooldown << "ms)";
+  std::string trigger_reason = trig_ss.str();
   std::string action_type = "RC_STYLE1_QOS_FLOW_MAPPING";
-  std::string payload_sent = "{" + Q + "style" + Q + ":1," + Q + "drb_id" + Q + ":5," + Q + "qfi" + Q + ":10," + Q + "ind" + Q + ":1}";
+  std::string payload_sent = "{" + Q + "style" + Q + ":1," + Q + "drb_id" + Q + ":5," + Q + "qfi" + Q + ":10," + Q + "a1_ver" + Q + ":" + std::to_string(cur_policy_ver) + "}";
 
   bool acked = send_rc_control_command(ue_e2sm, 5, 10);
   std::string req_status = acked ? "ACKED" : "REJECTED";
