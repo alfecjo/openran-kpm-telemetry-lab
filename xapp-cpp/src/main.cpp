@@ -410,13 +410,19 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
             : 0.0;
 
     std::string efficacy = "UNCHANGED";
-    if (delta_pct > 5.0 || dl_kbps >= g_cfg.sla_min_dl_kbps) {
+    if (pv.is_rollback) {
+      efficacy = (dl_kbps >= pv.before_dl_kbps || dl_kbps >= g_cfg.sla_min_dl_kbps)
+                     ? "REVERTED_VERIFIED"
+                     : "REVERTED_LOW_DL";
+    } else if (delta_pct > 5.0 || dl_kbps >= g_cfg.sla_min_dl_kbps) {
       efficacy = "IMPROVED";
-    } else if (delta_pct < -5.0 && !pv.is_rollback) {
+    } else if (delta_pct < -5.0) {
       efficacy = "DEGRADED";
     }
 
-    std::string final_state = (efficacy == "DEGRADED") ? "ROLLED_BACK" : "EXECUTED";
+    std::string final_state = pv.is_rollback
+                                  ? "ROLLED_BACK"
+                                  : ((efficacy == "DEGRADED") ? "ROLLED_BACK" : "EXECUTED");
 
     std::ostringstream before_ss, after_ss;
     before_ss << std::fixed << std::setprecision(2)
@@ -428,7 +434,7 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
              << "," << Q << "delta_pct" << Q << ":" << delta_pct
              << "," << Q << "efficacy" << Q << ":" << Q << efficacy << Q << "}";
 
-    std::cout << std::endl << "[E2SM-RC VERIFY] UE=" << ue_id
+    std::cout << std::endl << "[E2SM-RC VERIFY" << (pv.is_rollback ? " ROLLBACK" : "") << "] UE=" << ue_id
               << " | Before=" << pv.before_dl_kbps << " kbps"
               << " -> After=" << dl_kbps << " kbps"
               << " | Eficacia=[" << efficacy << "] | Estado=[" << final_state << "]" << std::endl;
@@ -440,21 +446,43 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
 
     if (efficacy == "DEGRADED" && !pv.is_rollback) {
       std::string rb_id = generate_uuid_v4();
+      std::string rb_reason = "Rollback automatico: degradacao apos intervencao (" + pv.action_id + ")";
       std::string rb_payload = "{" + Q + "style" + Q + ":1," + Q + "drb_id" + Q + ":5," + Q + "qfi" + Q + ":1," + Q + "mode" + Q + ":" + Q + "ROLLBACK" + Q + "}";
       bool rb_ok = send_rc_control_command(ue_e2sm, 5, 1);
       std::string rb_status = rb_ok ? "ACKED" : "REJECTED";
 
-      std::ostringstream rb_after_ss;
-      rb_after_ss << "{" << Q + "efficacy" + Q + ":" + Q + "REVERTED_QFI_1" + Q + "}";
+      std::ostringstream rb_pending_ss;
+      rb_pending_ss << "{" << Q << "efficacy" << Q << ":" << Q << "PENDING_VERIFY" << Q << "}";
 
       std::cout << "[E2SM-RC ROLLBACK] UE=" << ue_id
                 << " | Revertendo QFI=10 -> QFI=1 | Protocolo=" << rb_status << std::endl;
 
-      enqueue_control_action_audit(
-          rb_id, correlation_id, ue_id,
-          "Rollback automatico: degradacao apos intervencao (" + pv.action_id + ")",
-          "RC_STYLE1_QOS_FLOW_ROLLBACK", rb_payload, rb_status,
-          rb_ok ? "ROLLED_BACK" : "FAILED", after_ss.str(), rb_after_ss.str(), now_ms, now_ms);
+      if (rb_ok) {
+        enqueue_control_action_audit(
+            rb_id, correlation_id, ue_id, rb_reason,
+            "RC_STYLE1_QOS_FLOW_ROLLBACK", rb_payload, rb_status,
+            "OBSERVING", after_ss.str(), rb_pending_ss.str(), now_ms, std::nullopt);
+
+        ctx.pending_verify = PendingVerification{
+            rb_id,
+            correlation_id,
+            ue_id,
+            rb_reason,
+            "RC_STYLE1_QOS_FLOW_ROLLBACK",
+            rb_payload,
+            rb_status,
+            dl_kbps,
+            ul_kbps,
+            now_ms,
+            g_cfg.rc_verify_samples,
+            true};
+        return;
+      } else {
+        enqueue_control_action_audit(
+            rb_id, correlation_id, ue_id, rb_reason,
+            "RC_STYLE1_QOS_FLOW_ROLLBACK", rb_payload, rb_status,
+            "FAILED", after_ss.str(), "", now_ms, now_ms);
+      }
     }
 
     ctx.pending_verify.reset();

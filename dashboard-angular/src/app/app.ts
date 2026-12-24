@@ -98,9 +98,9 @@ export interface RicControlActionDto {
           </div>
 
           <div class="kpi-card">
-            <span class="kpi-label">Ações E2SM-RC Executadas</span>
-            <strong class="kpi-value">{{ controlActions().length }}</strong>
-            <span class="kpi-foot">Conformidade SLA: {{ slaCompliance() | number:'1.0-1' }}%</span>
+            <span class="kpi-label">Eficácia Controle E2SM-RC</span>
+            <strong class="kpi-value">{{ rcEfficacyRate() | number:'1.0-1' }}%</strong>
+            <span class="kpi-foot">Conformidade SLA (DL): {{ slaCompliance() | number:'1.0-1' }}% ({{ controlActions().length }} ações)</span>
           </div>
         </section>
 
@@ -155,7 +155,7 @@ export interface RicControlActionDto {
                       <span class="pill"
                             [class.pill-warning]="getEfficacy(act) === 'PENDING' || getEfficacy(act) === 'UNCHANGED' || getEfficacy(act) === 'NO_EFFECT'"
                             [class.pill-danger]="getEfficacy(act) === 'DEGRADED' || getEfficacy(act) === 'NOT_APPLIED'"
-                            [class.pill-rollback]="getEfficacy(act) === 'REVERTED_QFI_1'">
+                            [class.pill-rollback]="getEfficacy(act).startsWith('REVERTED')">
                         {{ getEfficacy(act) }}
                       </span>
                     </td>
@@ -275,12 +275,24 @@ export class App implements OnInit, OnDestroy {
   isConnected = signal<boolean>(false);
 
   latestEvent = computed(() => this.events()[0] ?? null);
-  nonNormalCount = computed(() => this.events().filter(e => e.evaluation.diagnosis !== 'NORMAL').length);
   slaCompliance = computed(() => {
-    const list = this.events();
-    if (list.length === 0) return 100;
-    const healthy = list.length - this.nonNormalCount();
-    return (healthy / list.length) * 100;
+    const validSamples = this.events().filter(e => e.rawMetrics.throughputDlKbps != null);
+    if (validSamples.length === 0) return 100;
+    const compliant = validSamples.filter(
+      e => (e.rawMetrics.throughputDlKbps ?? 0) >= e.evaluation.slaThresholdDlKbps
+    ).length;
+    return (compliant / validSamples.length) * 100;
+  });
+
+  rcEfficacyRate = computed(() => {
+    const evaluated = this.controlActions().filter(
+      a => a.actionType === 'RC_STYLE1_QOS_FLOW_MAPPING' &&
+           a.executionResult !== 'OBSERVING' &&
+           a.executionResult !== 'PENDING'
+    );
+    if (evaluated.length === 0) return 0;
+    const improved = evaluated.filter(a => this.getEfficacy(a) === 'IMPROVED').length;
+    return (improved / evaluated.length) * 100;
   });
   avgDlKbps = computed(() => {
     const list = this.events();
