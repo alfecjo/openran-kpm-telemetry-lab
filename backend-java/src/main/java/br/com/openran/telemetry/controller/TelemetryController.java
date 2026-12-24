@@ -30,9 +30,14 @@ public class TelemetryController {
                 : ResponseEntity.status(HttpStatus.OK).build();
     }
 
+    @GetMapping("/ues")
+    public List<Long> getActiveUes() {
+        return ingestionService.getActiveUeIds();
+    }
+
     @GetMapping
-    public List<KpmTelemetryEventDto> getRecentTelemetry() {
-        return ingestionService.getRecentEvents();
+    public List<KpmTelemetryEventDto> getRecentTelemetry(@RequestParam(required = false) Long ueId) {
+        return ingestionService.getRecentEvents(ueId);
     }
 
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

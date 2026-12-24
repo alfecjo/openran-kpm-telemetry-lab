@@ -29,8 +29,8 @@ public class RicControlActionController {
     }
 
     @GetMapping
-    public List<RicControlActionDto> getRecentActions() {
-        return controlActionService.getRecentActions();
+    public List<RicControlActionDto> getRecentActions(@RequestParam(required = false) Long ueId) {
+        return controlActionService.getRecentActions(ueId);
     }
 
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

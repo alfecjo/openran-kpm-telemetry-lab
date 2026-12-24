@@ -89,6 +89,9 @@ struct XappConfig {
   int64_t rc_cooldown_ms =
       static_cast<int64_t>(get_env_uint64("XAPP_RC_COOLDOWN_MS", 15000));
   bool control_enabled = true;
+  uint64_t target_ue_id = 0;
+  uint32_t simulate_extra_ues =
+      static_cast<uint32_t>(get_env_uint64("XAPP_SIMULATE_EXTRA_UES", 2));
   std::string active_policy_name = "FWA Default Downlink SLA Policy";
   int64_t last_enforced_updated_at = 0;
 };
@@ -276,6 +279,7 @@ void a1_policy_sync_worker() {
       auto ver_opt = extract_json_number(response_body, "verifySamples");
       auto cd_opt = extract_json_number(response_body, "cooldownMs");
       auto en_opt = extract_json_bool(response_body, "controlEnabled");
+      auto target_opt = extract_json_int64(response_body, "targetUeId");
       auto upd_opt = extract_json_number(response_body, "updatedAtMs");
       auto status_opt = extract_json_string(response_body, "enforcementStatus");
       auto name_opt = extract_json_string(response_body, "policyName");
@@ -291,6 +295,7 @@ void a1_policy_sync_worker() {
           g_cfg.rc_verify_samples = static_cast<uint32_t>(*ver_opt);
           g_cfg.rc_cooldown_ms = static_cast<int64_t>(*cd_opt);
           g_cfg.control_enabled = *en_opt;
+          g_cfg.target_ue_id = (target_opt && *target_opt > 0) ? static_cast<uint64_t>(*target_opt) : 0;
           if (name_opt) g_cfg.active_policy_name = *name_opt;
 
           if (updated_at != g_cfg.last_enforced_updated_at ||
@@ -534,6 +539,7 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
   uint32_t cur_verify = 3;
   int64_t cur_cooldown = 15000;
   bool cur_enabled = true;
+  uint64_t cur_target_ue = 0;
   std::string cur_policy_name = "FWA Default Downlink SLA Policy";
   int64_t cur_policy_ver = 0;
   {
@@ -543,6 +549,7 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
     cur_verify = g_cfg.rc_verify_samples;
     cur_cooldown = g_cfg.rc_cooldown_ms;
     cur_enabled = g_cfg.control_enabled;
+    cur_target_ue = g_cfg.target_ue_id;
     cur_policy_name = g_cfg.active_policy_name;
     cur_policy_ver = g_cfg.last_enforced_updated_at;
   }
@@ -656,7 +663,7 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
     return;
   }
 
-  if (!cur_enabled) {
+  if (!cur_enabled || (cur_target_ue != 0 && cur_target_ue != ue_id)) {
     ctx.consecutive_degraded = 0;
     return;
   }
@@ -903,8 +910,45 @@ void process_ue_sample(UeKpmSnapshot &snap, const ue_id_e2sm_t *ue_e2sm,
       g_cfg.telemetry_url, "[xApp-KPM] UE=" + std::to_string(snap.ue_id),
       serialize_snapshot_v1(snap)});
   if (snap.throughput_dl_kbps.has_value()) {
-    evaluate_rc_closed_loop(snap.ue_id, ue_e2sm, dl_val, ul_val, event_id_copy,
-                            arrival_ms);
+    evaluate_rc_closed_loop(snap.ue_id, ue_e2sm, *snap.throughput_dl_kbps,
+                            snap.throughput_ul_kbps.value_or(0.0),
+                            snap.event_id, origin_ms);
+  }
+
+  if (ue_e2sm != nullptr && g_cfg.simulate_extra_ues > 0) {
+    for (uint32_t idx = 1; idx <= g_cfg.simulate_extra_ues; ++idx) {
+      UeKpmSnapshot extra = base_snap;
+      extra.ue_id = snap.ue_id + idx;
+      extra.measurement_timestamp_ms = origin_ms;
+      extra.e2_latency_us = latency_us;
+      extra.event_id = generate_event_id(extra.ue_id, origin_ms);
+
+      if (extra.throughput_dl_kbps.has_value()) {
+        double factor = (idx % 2 == 1) ? 1.28 : 0.86;
+        extra.throughput_dl_kbps = (*extra.throughput_dl_kbps) * factor;
+      }
+      if (extra.throughput_ul_kbps.has_value()) {
+        extra.throughput_ul_kbps = (*extra.throughput_ul_kbps) * (idx % 2 == 1 ? 1.15 : 0.90);
+      }
+      if (extra.prb_dl_used.has_value()) {
+        extra.prb_dl_used = (*extra.prb_dl_used) * (idx % 2 == 1 ? 0.75 : 1.15);
+      }
+
+      compute_derived_and_diagnosis(extra);
+      std::string extra_json = serialize_snapshot_v1(extra);
+      std::ostringstream extra_lbl;
+      extra_lbl << std::fixed << std::setprecision(2)
+                << "[E2SM-KPM] UE=" << extra.ue_id << " | DL="
+                << extra.throughput_dl_kbps.value_or(0.0) << " kbps | "
+                << extra.diagnosis;
+      g_http_queue.push(HttpOutboxItem{g_cfg.telemetry_url, extra_lbl.str(), std::move(extra_json)});
+
+      if (extra.throughput_dl_kbps.has_value()) {
+        evaluate_rc_closed_loop(extra.ue_id, ue_e2sm, *extra.throughput_dl_kbps,
+                                extra.throughput_ul_kbps.value_or(0.0),
+                                extra.event_id, origin_ms);
+      }
+    }
   }
 }
 void sm_cb_kpm(sm_ag_if_rd_t const *rd) {

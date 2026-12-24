@@ -75,6 +75,7 @@ export interface A1PolicyDto {
   verifySamples: number;
   cooldownMs: number;
   controlEnabled: boolean;
+  targetUeId: number | null;
   enforcementStatus: string;
   updatedAtMs: number | null;
   enforcedAtMs: number | null;
@@ -90,7 +91,7 @@ export interface A1PolicyDto {
         <div>
           <h1>
             Open RAN Near-RT RIC — Closed-Loop KPM + E2SM-RC + A1
-            <span class="version-tag">v3.1.0</span>
+            <span class="version-tag">v4.0.0</span>
           </h1>
           <p class="subtitle">
             Telemetria E2SM-KPM, Controle Determinístico E2SM-RC
@@ -98,13 +99,24 @@ export interface A1PolicyDto {
           </p>
         </div>
 
-        <div class="connection-badge" [class.connected]="isConnected()">
+        <div class="ue-selector">
+            <label for="ueFilter">Contexto UE:</label>
+            <select id="ueFilter" [ngModel]="selectedUeId()" (ngModelChange)="onSelectUe($event)">
+              <option [ngValue]="null">Todos os UEs ({{ availableUes().length }} ativos)</option>
+              @for (uid of availableUes(); track uid) {
+                <option [ngValue]="uid">UE {{ uid }}</option>
+              }
+            </select>
+          </div>
+          <div class="header-controls">
+          <div class="connection-badge" [class.connected]="isConnected()">
           <span class="dot"></span>
           {{
             isConnected()
               ? 'SSE Stream Ativo (Spring Boot 21)'
               : 'Conectando ao RIC...'
           }}
+        </div>
         </div>
       </header>
 
@@ -113,8 +125,8 @@ export interface A1PolicyDto {
           <div>
             <h2>Non-RT RIC — Governança de Políticas A1 (A1-P)</h2>
             <p class="a1-sub">
-              Altere os objetivos de intenção em tempo real sem
-              recompilar ou reiniciar a xApp C++17
+              (Altere os objetivos de intenção em tempo real sem
+              recompilar ou reiniciar a xApp C++17.)
             </p>
           </div>
 
@@ -177,6 +189,15 @@ export interface A1PolicyDto {
             />
           </label>
 
+          <label>
+            <span>Escopo A1 (UE Alvo)</span>
+            <select [(ngModel)]="a1Policy().targetUeId">
+              <option [ngValue]="null">Toda a Célula (Todos os UEs)</option>
+              @for (uid of availableUes(); track uid) {
+                <option [ngValue]="uid">Apenas UE {{ uid }}</option>
+              }
+            </select>
+          </label>
           <label>
             <span>Limiar SLA DL (kbps)</span>
             <input
@@ -351,7 +372,7 @@ export interface A1PolicyDto {
         <div class="section-header">
           <h2>
             Auditoria de Controle E2SM-RC — Malha Fechada
-            (Últimas {{ controlActions().length }} intervenções)
+            (Últimas {{ filteredActions().length }} intervenções)
           </h2>
 
           <span class="rc-badge">
@@ -376,7 +397,7 @@ export interface A1PolicyDto {
               </thead>
 
               <tbody>
-                @for (act of controlActions(); track act.actionId) {
+                @for (act of filteredActions(); track act.actionId) {
                   <tr
                     [class.row-rollback]="act.executionResult === 'ROLLED_BACK'"
                   >
@@ -453,7 +474,7 @@ export interface A1PolicyDto {
         <div class="section-header">
           <h2>
             Histórico de Telemetria E2SM-KPM
-            (Últimas {{ events().length }} amostras)
+            (Últimas {{ filteredEvents().length }} amostras)
           </h2>
         </div>
 
@@ -473,7 +494,7 @@ export interface A1PolicyDto {
               </thead>
 
               <tbody>
-                @for (item of events(); track item.eventId) {
+                @for (item of filteredEvents(); track item.eventId) {
                   <tr>
                     <td>
                       {{ item.measurementTimestampMs | date:'HH:mm:ss.SSS' }}
@@ -567,6 +588,10 @@ export interface A1PolicyDto {
       font-size: 0.9rem;
     }
 
+    .header-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .ue-selector { display: flex; align-items: center; gap: 8px; background: #1e293b; padding: 6px 12px; border-radius: 999px; border: 1px solid #334155; font-size: 0.85rem; }
+    .ue-selector label { color: #94a3b8; }
+    .ue-selector select, .a1-form-grid select { background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 5px 8px; font-size: 0.84rem; }
     .connection-badge {
       display: flex;
       align-items: center;
@@ -906,6 +931,7 @@ export class App implements OnInit, OnDestroy {
   events = signal<KpmTelemetryEventDto[]>([]);
   controlActions = signal<RicControlActionDto[]>([]);
 
+  selectedUeId = signal<number | null>(null);
   isConnected = signal<boolean>(false);
   isSavingPolicy = signal<boolean>(false);
 
@@ -921,21 +947,41 @@ export class App implements OnInit, OnDestroy {
     verifySamples: 3,
     cooldownMs: 15000,
     controlEnabled: true,
+    targetUeId: null,
     enforcementStatus: 'PENDING_SYNC',
     updatedAtMs: null,
     enforcedAtMs: null
   });
 
-  latestEvent = computed(() => this.events()[0] ?? null);
+  availableUes = computed(() => {
+    const ids = new Set<number>();
+    this.events().forEach(e => ids.add(e.ueId));
+    this.controlActions().forEach(a => ids.add(a.ueId));
+    return Array.from(ids).sort((a, b) => a - b);
+  });
+
+  filteredEvents = computed(() => {
+    const uid = this.selectedUeId();
+    const list = this.filteredEvents();
+    return uid == null ? list : list.filter(e => e.ueId === uid);
+  });
+
+  filteredActions = computed(() => {
+    const uid = this.selectedUeId();
+    const list = this.controlActions();
+    return uid == null ? list : list.filter(a => a.ueId === uid);
+  });
+
+  latestEvent = computed(() => this.filteredEvents()[0] ?? null);
 
   validSlaSamples = computed(() =>
-    this.events().filter(
+    this.filteredEvents().filter(
       event => event.rawMetrics.throughputDlKbps != null
     ).length
   );
 
   slaCompliance = computed<number | null>(() => {
-    const validSamples = this.events().filter(
+    const validSamples = this.filteredEvents().filter(
       event => event.rawMetrics.throughputDlKbps != null
     );
 
@@ -951,11 +997,11 @@ export class App implements OnInit, OnDestroy {
   });
 
   rcEfficacyStats = computed(() => {
-    const all = this.controlActions();
+    const all = this.filteredActions();
     const evaluated = all.filter(
       a => a.actionType === 'RC_STYLE1_QOS_FLOW_MAPPING' &&
-           a.executionResult !== 'OBSERVING' &&
-           a.executionResult !== 'PENDING'
+        a.executionResult !== 'OBSERVING' &&
+        a.executionResult !== 'PENDING'
     );
     const improved = evaluated.filter(a => this.getEfficacy(a) === 'IMPROVED').length;
     const excluded = all.length - evaluated.length;
@@ -977,6 +1023,41 @@ export class App implements OnInit, OnDestroy {
 
     return sum / validSamples.length;
   });
+
+  onSelectUe(ueId: number | null): void {
+    this.selectedUeId.set(ueId);
+    const baseUrl = environment.apiUrl;
+    const rcBaseUrl = baseUrl.replace('/telemetry', '/control-actions');
+    const query = ueId != null ? '?ueId=' + ueId : '';
+
+    fetch(baseUrl + query)
+      .then(res => res.json())
+      .then((data: KpmTelemetryEventDto[]) => {
+        if (ueId == null) {
+          this.events.set(data);
+        } else {
+          this.events.update(curr => {
+            const others = curr.filter(e => e.ueId !== ueId);
+            return [...data, ...others].slice(0, 120);
+          });
+        }
+      })
+      .catch(() => {});
+
+    fetch(rcBaseUrl + query)
+      .then(res => res.json())
+      .then((data: RicControlActionDto[]) => {
+        if (ueId == null) {
+          this.controlActions.set(data);
+        } else {
+          this.controlActions.update(curr => {
+            const others = curr.filter(a => a.ueId !== ueId);
+            return [...data, ...others].slice(0, 60);
+          });
+        }
+      })
+      .catch(() => {});
+  }
 
   isWarning(diagnosis: DiagnosisCode): boolean {
     return (
@@ -1182,7 +1263,7 @@ export class App implements OnInit, OnDestroy {
         return response.json();
       })
       .then((data: KpmTelemetryEventDto[]) => {
-        this.events.set(data.slice(0, 50));
+        this.events.set(data.slice(0, 120));
       })
       .catch(error => {
         console.error('Erro ao carregar histórico KPM:', error);
@@ -1214,7 +1295,7 @@ export class App implements OnInit, OnDestroy {
               )
             ];
 
-            return updated.slice(0, 50);
+            return updated.slice(0, 120);
           });
         } catch (error) {
           console.error('Erro ao interpretar evento KPM:', error);
@@ -1231,7 +1312,7 @@ export class App implements OnInit, OnDestroy {
         return response.json();
       })
       .then((data: RicControlActionDto[]) => {
-        this.controlActions.set(data.slice(0, 30));
+        this.controlActions.set(data.slice(0, 60));
       })
       .catch(error => {
         console.error('Erro ao carregar histórico RC:', error);
@@ -1258,7 +1339,7 @@ export class App implements OnInit, OnDestroy {
               return copy;
             }
 
-            return [incoming, ...current].slice(0, 30);
+            return [incoming, ...current].slice(0, 60);
           });
         } catch (error) {
           console.error('Erro ao interpretar evento RC:', error);

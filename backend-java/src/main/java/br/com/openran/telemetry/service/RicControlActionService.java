@@ -46,8 +46,8 @@ public class RicControlActionService {
         return dto;
     }
 
-    public List<RicControlActionDto> getRecentActions() {
-        return repository.findTop30ByOrderByCreatedAtMsDesc()
+    public List<RicControlActionDto> getRecentActions(Long ueId) {
+        return (ueId != null ? repository.findTop30ByUeIdOrderByCreatedAtMsDesc(ueId) : repository.findTop30ByOrderByCreatedAtMsDesc())
                 .stream()
                 .map(this::toDto)
                 .toList();

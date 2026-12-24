@@ -28,6 +28,9 @@ public class A1PolicyEntity {
     @Column(name = "control_enabled", nullable = false)
     private Boolean controlEnabled;
 
+    @Column(name = "target_ue_id")
+    private Long targetUeId;
+
     @Column(name = "enforcement_status", nullable = false, length = 32)
     private String enforcementStatus;
 
@@ -53,6 +56,8 @@ public class A1PolicyEntity {
     public void setCooldownMs(Long cooldownMs) { this.cooldownMs = cooldownMs; }
     public Boolean getControlEnabled() { return controlEnabled; }
     public void setControlEnabled(Boolean controlEnabled) { this.controlEnabled = controlEnabled; }
+    public Long getTargetUeId() { return targetUeId; }
+    public void setTargetUeId(Long targetUeId) { this.targetUeId = targetUeId; }
     public String getEnforcementStatus() { return enforcementStatus; }
     public void setEnforcementStatus(String enforcementStatus) { this.enforcementStatus = enforcementStatus; }
     public Long getUpdatedAtMs() { return updatedAtMs; }

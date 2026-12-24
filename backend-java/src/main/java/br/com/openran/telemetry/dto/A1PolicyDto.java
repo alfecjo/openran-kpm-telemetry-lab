@@ -10,6 +10,7 @@ public record A1PolicyDto(
         @NotNull @Min(1) @Max(20) Integer verifySamples,
         @NotNull @Min(1000) @Max(300000) Long cooldownMs,
         @NotNull Boolean controlEnabled,
+        Long targetUeId,
         String enforcementStatus,
         Long updatedAtMs,
         Long enforcedAtMs

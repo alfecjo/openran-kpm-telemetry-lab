@@ -7,4 +7,5 @@ import java.util.UUID;
 
 public interface RicControlActionRepository extends JpaRepository<RicControlActionEntity, UUID> {
     List<RicControlActionEntity> findTop30ByOrderByCreatedAtMsDesc();
+    List<RicControlActionEntity> findTop30ByUeIdOrderByCreatedAtMsDesc(Long ueId);
 }

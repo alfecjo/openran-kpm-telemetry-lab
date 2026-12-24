@@ -41,6 +41,7 @@ public class A1PolicyService {
         entity.setVerifySamples(request.verifySamples());
         entity.setCooldownMs(request.cooldownMs());
         entity.setControlEnabled(request.controlEnabled());
+        entity.setTargetUeId(request.targetUeId());
         entity.setEnforcementStatus("PENDING_SYNC");
         entity.setUpdatedAtMs(Instant.now().toEpochMilli());
         entity.setEnforcedAtMs(null);
@@ -109,6 +110,7 @@ public class A1PolicyService {
                 e.getVerifySamples(),
                 e.getCooldownMs(),
                 e.getControlEnabled(),
+                e.getTargetUeId(),
                 e.getEnforcementStatus(),
                 e.getUpdatedAtMs(),
                 e.getEnforcedAtMs()
