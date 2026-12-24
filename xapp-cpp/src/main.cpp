@@ -750,10 +750,17 @@ void sm_cb_kpm(sm_ag_if_rd_t const *rd) {
                            .count();
   int64_t now_us = time_now_us();
   const kpm_ind_data_t *ind = &rd->ind.kpm.ind;
-  int64_t raw_start = ind->hdr.kpm_ric_ind_hdr_format_1.collectStartTime;
-  bool valid_start = (raw_start > 1000000000000000LL);
-  int64_t origin_ms = valid_start ? (raw_start / 1000) : arrival_ms;
-  int64_t latency_us = (valid_start && now_us >= raw_start) ? (now_us - raw_start) : 0;
+  int64_t raw_start = static_cast<int64_t>(ind->hdr.kpm_ric_ind_hdr_format_1.collectStartTime);
+  bool valid_start = (raw_start > 1600000000LL); // Epoch em segundos (>= ano 2020)
+  int64_t origin_ms = valid_start ? (raw_start * 1000LL) : arrival_ms;
+  int64_t latency_us = 0;
+
+  if (valid_start && now_us >= 0) {
+    int64_t collect_start_us = raw_start * 1000000LL;
+    if (now_us >= collect_start_us && (now_us - collect_start_us) < 60000000LL) {
+      latency_us = now_us - collect_start_us;
+    }
+  }
   if (ind->msg.type == FORMAT_1_INDICATION_MESSAGE) {
     UeKpmSnapshot snap{};
     parse_kpm_format_1(&ind->msg.frm_1, snap);
