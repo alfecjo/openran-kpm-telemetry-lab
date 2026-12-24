@@ -487,7 +487,7 @@ export interface A1PolicyDto {
                   <th>UE ID</th>
                   <th>DL (kbps)</th>
                   <th>UL (kbps)</th>
-                  <th>PRB DL</th>
+                  <th>PRB DL (Usados)</th>
                   <th>Diagnóstico</th>
                   <th>Evidência Técnica</th>
                 </tr>
