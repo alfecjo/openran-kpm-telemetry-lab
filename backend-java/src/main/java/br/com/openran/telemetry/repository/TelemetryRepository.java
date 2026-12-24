@@ -6,5 +6,5 @@ import java.util.List;
 
 public interface TelemetryRepository extends JpaRepository<TelemetryEntity, Long> {
     boolean existsByEventId(String eventId);
-    List<TelemetryEntity> findTop50ByOrderByMeasurementTimestampMsDesc();
+    List<TelemetryEntity> findTop50ByOrderByMeasurementTimestampMsDescIdDesc();
 }

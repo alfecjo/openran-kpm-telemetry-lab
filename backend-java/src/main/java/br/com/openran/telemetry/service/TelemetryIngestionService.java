@@ -44,7 +44,7 @@ public class TelemetryIngestionService {
     }
 
     public List<KpmTelemetryEventDto> getRecentEvents() {
-        return repository.findTop50ByOrderByMeasurementTimestampMsDesc()
+        return repository.findTop50ByOrderByMeasurementTimestampMsDescIdDesc()
                 .stream()
                 .map(this::toDto)
                 .toList();

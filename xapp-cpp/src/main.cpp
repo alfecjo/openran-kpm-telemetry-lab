@@ -691,13 +691,13 @@ void sm_cb_kpm(sm_ag_if_rd_t const *rd) {
   int64_t now_us = time_now_us();
   const kpm_ind_data_t *ind = &rd->ind.kpm.ind;
   int64_t raw_start = ind->hdr.kpm_ric_ind_hdr_format_1.collectStartTime;
-  int64_t latency_us = (raw_start > 1000000000000LL && now_us >= raw_start)
-                           ? (now_us - raw_start)
-                           : 0;
+  bool valid_start = (raw_start > 1000000000000000LL);
+  int64_t origin_ms = valid_start ? (raw_start / 1000) : arrival_ms;
+  int64_t latency_us = (valid_start && now_us >= raw_start) ? (now_us - raw_start) : 0;
   if (ind->msg.type == FORMAT_1_INDICATION_MESSAGE) {
     UeKpmSnapshot snap{};
     parse_kpm_format_1(&ind->msg.frm_1, snap);
-    process_ue_sample(snap, nullptr, arrival_ms, latency_us);
+    process_ue_sample(snap, nullptr, origin_ms, latency_us);
   } else if (ind->msg.type == FORMAT_3_INDICATION_MESSAGE) {
     const kpm_ind_msg_format_3_t *msg = &ind->msg.frm_3;
     for (size_t i = 0; i < msg->ue_meas_report_lst_len; i++) {
@@ -707,7 +707,7 @@ void sm_cb_kpm(sm_ag_if_rd_t const *rd) {
         snap.ue_id = ue.gnb.amf_ue_ngap_id;
       }
       parse_kpm_format_1(&msg->meas_report_per_ue[i].ind_msg_format_1, snap);
-      process_ue_sample(snap, &ue, arrival_ms, latency_us);
+      process_ue_sample(snap, &ue, origin_ms, latency_us);
     }
   }
 }
@@ -815,6 +815,20 @@ int main(int argc, char *argv[]) {
         auto style = report_item->report_style_type;
         if (style != STYLE_1_RIC_SERVICE_REPORT &&
             style != STYLE_4_RIC_SERVICE_REPORT) {
+          continue;
+        }
+
+        bool has_thp_metric = false;
+        for (size_t m = 0; m < report_item->meas_info_for_action_lst_len; ++m) {
+          std::string mname(
+              reinterpret_cast<const char *>(report_item->meas_info_for_action_lst[m].name.buf),
+              report_item->meas_info_for_action_lst[m].name.len);
+          if (mname == "DRB.UEThpDl" || mname == "DRB.UEThpUl") {
+            has_thp_metric = true;
+            break;
+          }
+        }
+        if (!has_thp_metric) {
           continue;
         }
         kpm_sub_data_t kpm_sub = build_kpm_subscription(report_item);

@@ -290,7 +290,9 @@ export class App implements OnInit, OnDestroy {
       const after = act.afterMetricsJson ? JSON.parse(act.afterMetricsJson) : null;
       const bStr = before && before.dl_kbps != null ? Number(before.dl_kbps).toFixed(2) + ' kbps' : '—';
       if (!after || after.dl_kbps == null) {
-        return bStr + ' → aguardando...';
+        return act.executionResult === 'ROLLED_BACK'
+          ? bStr + ' → revertido (QFI=1)'
+          : bStr + ' → aguardando...';
       }
       const aStr = Number(after.dl_kbps).toFixed(2) + ' kbps';
       const delta = after.delta_pct != null

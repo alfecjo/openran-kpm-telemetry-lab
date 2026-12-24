@@ -13,7 +13,6 @@ This laboratory demonstrates how a custom **C++17 xApp** connected to a **Near-R
 ### Live Terminal & Near-RT RIC Execution (C++17 xApp + E2 Agent)
 <img src="docs/demo.gif" alt="Open RAN Near-RT RIC Live Execution" width="100%" />
 
-
 ## Architecture
 
 ```mermaid
@@ -44,10 +43,24 @@ flowchart LR
 
 ### 1. Start the Cloud-Native Stack (Docker Compose)
 ```bash
+cp .env.template .env
 docker compose up -d
 ```
 
 ### 2. Run the Open RAN Layer (Near-RT RIC + E2 Agent + C++17 xApp)
+```bash
+# Terminal 1: Near-RT RIC
+./flexric/build/examples/ric/nearRT-RIC
+
+# Terminal 2: Emulated 5G gNB (E2 Agent)
+./flexric/build/examples/emulator/agent/emu_agent_gnb
+
+# Terminal 3: Custom Throughput & SLA xApp
+./xapp-cpp/build/xapp_throughput_monitor
+```
+
+### 3. Run the Open RAN Layer (Near-RT RIC + E2 Agent + C++17 xApp)
+Open three terminals (or `tmux` panes) in the project root:
 ```bash
 # Terminal 1: Near-RT RIC
 ./flexric/build/examples/ric/nearRT-RIC
