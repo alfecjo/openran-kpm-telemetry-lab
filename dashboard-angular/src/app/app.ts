@@ -121,7 +121,7 @@ export interface A1PolicyDto {
           <div class="a1-status-group">
             <span
               class="pill"
-              [class.pill-warning]="a1Policy().enforcementStatus !== 'ENFORCED'"
+              [class.pill-success]="a1Policy().enforcementStatus === \'ENFORCED\'" [class.pill-warning]="a1Policy().enforcementStatus !== 'ENFORCED'"
             >
               {{
                 a1Policy().enforcementStatus === 'ENFORCED'
@@ -395,7 +395,7 @@ export interface A1PolicyDto {
                     <td>
                       <span
                         class="pill"
-                        [class.pill-danger]="act.requestStatus !== 'ACKED'"
+                        [class.pill-success]="act.requestStatus === \'ACKED\'" [class.pill-danger]="act.requestStatus !== 'ACKED'"
                       >
                         {{ act.requestStatus }}
                       </span>
@@ -748,11 +748,7 @@ export interface A1PolicyDto {
       letter-spacing: 0.04em;
     }
 
-    .kpi-value {
-      font-size: 1.5rem;
-      color: #f8fafc;
-      word-break: break-word;
-    }
+    .kpi-value { font-size: 1.08rem; color: #f8fafc; white-space: nowrap; }
 
     .kpi-card.degraded .kpi-value {
       color: #f87171;
@@ -870,15 +866,8 @@ export interface A1PolicyDto {
       white-space: nowrap;
     }
 
-    .pill {
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 0.74rem;
-      font-weight: 600;
-      background: rgba(16, 185, 129, 0.2);
-      color: #34d399;
-      white-space: nowrap;
-    }
+    .pill { padding: 3px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 600; background: rgba(148, 163, 184, 0.2); color: #cbd5e1; white-space: nowrap; }
+    .pill-success { background: rgba(16, 185, 129, 0.2); color: #34d399; }
 
     .pill-danger {
       background: rgba(239, 68, 68, 0.25);
