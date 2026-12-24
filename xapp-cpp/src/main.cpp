@@ -656,10 +656,9 @@ void compute_derived_and_diagnosis(UeKpmSnapshot &snap) {
     snap.diagnosis = "RF_INTERFERENCE";
     ev << "DL=" << dl << " < SLA com degradacao RF.";
   } else {
-    snap.diagnosis = "INSUFFICIENT_DATA";
-    ev << "DL=" << dl << " < SLA (" << snap.sla_threshold_dl_kbps
-       << " kbps), mas PRB disponivel e metricas RF estao indisponiveis no E2 "
-          "Node.";
+    snap.diagnosis = "SLA_BREACH_UNKNOWN_CAUSE";
+    ev << "SLA_BREACH: DL=" << dl << " < SLA (" << snap.sla_threshold_dl_kbps
+       << " kbps); causa raiz indeterminada (capacidade PRB e metricas RF nao reportadas pelo E2 Node).";
   }
   snap.evidence = ev.str();
 }
