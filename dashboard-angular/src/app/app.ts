@@ -427,7 +427,15 @@ export interface A1PolicyDto {
                       </span>
                     </td>
 
-                    <td>{{ act.executionResult || '—' }}</td>
+                    <td>
+                      <span class="pill"
+                            [class.pill-success]="act.executionResult === 'EXECUTED'"
+                            [class.pill-warning]="act.executionResult === 'OBSERVING' || act.executionResult === 'PENDING'"
+                            [class.pill-danger]="act.executionResult === 'FAILED'"
+                            [class.pill-rollback]="act.executionResult === 'ROLLED_BACK'">
+                        {{ act.executionResult || 'OBSERVING' }}
+                      </span>
+                    </td>
                   </tr>
                 }
               </tbody>
