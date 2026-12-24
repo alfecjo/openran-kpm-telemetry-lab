@@ -498,11 +498,7 @@ export interface A1PolicyDto {
                     </td>
 
                     <td>
-                      {{
-                        item.derivedMetrics?.prbDlUsagePct != null
-                          ? (item.derivedMetrics!.prbDlUsagePct | number:'1.1-1') + '%'
-                          : '—'
-                      }}
+                      {{ item.derivedMetrics?.prbDlUsagePct != null ? (item.derivedMetrics!.prbDlUsagePct | number:'1.1-1') + '%' : (item.rawMetrics.prbDlUsed != null ? (item.rawMetrics.prbDlUsed | number:'1.0-0') + ' PRBs' : '—') }}
                     </td>
 
                     <td>{{ item.evaluation.diagnosis }}</td>
