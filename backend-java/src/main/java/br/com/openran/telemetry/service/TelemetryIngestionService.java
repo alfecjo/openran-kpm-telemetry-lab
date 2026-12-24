@@ -43,7 +43,7 @@ public class TelemetryIngestionService {
         return true;
     }
 
-    public List<Long> getActiveUeIds() { return telemetryRepository.findDistinctUeIds(); }
+    public List<Long> getActiveUeIds() { return repository.findDistinctUeIds(); }
 
     public List<KpmTelemetryEventDto> getRecentEvents(Long ueId) {
         return repository.findTop50ByOrderByMeasurementTimestampMsDescIdDesc()

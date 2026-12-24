@@ -962,7 +962,7 @@ export class App implements OnInit, OnDestroy {
 
   filteredEvents = computed(() => {
     const uid = this.selectedUeId();
-    const list = this.filteredEvents();
+    const list = this.events();
     return uid == null ? list : list.filter(e => e.ueId === uid);
   });
 
