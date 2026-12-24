@@ -73,7 +73,7 @@ export interface RicControlActionDto {
         <section class="kpi-grid">
           <div class="kpi-card"
                [class.degraded]="isCritical(current.evaluation.diagnosis)"
-               [class.warning]="current.evaluation.diagnosis === 'SLA_BREACH_UNKNOWN_CAUSE' || current.evaluation.diagnosis === 'INSUFFICIENT_DATA'">
+               [class.warning]="isWarning(current.evaluation.diagnosis)">
             <span class="kpi-label">Diagnóstico KPM (UE {{ current.ueId }})</span>
             <strong class="kpi-value">{{ current.evaluation.diagnosis }}</strong>
             <span class="kpi-foot">Limiar SLA: {{ current.evaluation.slaThresholdDlKbps }} kbps</span>
@@ -106,7 +106,7 @@ export interface RicControlActionDto {
 
         <section class="alert-banner"
                  [class.alert-danger]="isCritical(current.evaluation.diagnosis)"
-                 [class.alert-warning]="current.evaluation.diagnosis === 'SLA_BREACH_UNKNOWN_CAUSE' || current.evaluation.diagnosis === 'INSUFFICIENT_DATA'">
+                 [class.alert-warning]="isWarning(current.evaluation.diagnosis)">
           <strong>Evidência E2SM-KPM ({{ current.sourceNodeId || 'E2-Node' }}):</strong>
           {{ current.evaluation.evidence }}
         </section>
@@ -198,7 +198,7 @@ export interface RicControlActionDto {
             <tbody>
               @for (item of events(); track item.eventId) {
                 <tr [class.row-degraded]="isCritical(item.evaluation.diagnosis)"
-                    [class.row-warning]="item.evaluation.diagnosis === 'SLA_BREACH_UNKNOWN_CAUSE' || current.evaluation.diagnosis === 'INSUFFICIENT_DATA'">
+                    [class.row-warning]="isWarning(item.evaluation.diagnosis)">
                   <td>{{ item.measurementTimestampMs | date:'HH:mm:ss.SSS' }}</td>
                   <td>{{ item.ueId }}</td>
                   <td><strong>{{ (item.rawMetrics.throughputDlKbps ?? 0) | number:'1.2-2' }}</strong></td>
@@ -209,7 +209,7 @@ export interface RicControlActionDto {
                   <td>
                     <span class="pill"
                           [class.pill-danger]="isCritical(item.evaluation.diagnosis)"
-                          [class.pill-warning]="item.evaluation.diagnosis === 'SLA_BREACH_UNKNOWN_CAUSE' || current.evaluation.diagnosis === 'INSUFFICIENT_DATA'">
+                          [class.pill-warning]="isWarning(item.evaluation.diagnosis)">
                       {{ item.evaluation.diagnosis }}
                     </span>
                   </td>
@@ -300,6 +300,10 @@ export class App implements OnInit, OnDestroy {
     const sum = list.reduce((acc, item) => acc + (item.rawMetrics.throughputDlKbps ?? 0), 0);
     return sum / list.length;
   });
+
+  isWarning(diagnosis: DiagnosisCode): boolean {
+    return diagnosis === 'SLA_BREACH_UNKNOWN_CAUSE' || diagnosis === 'INSUFFICIENT_DATA';
+  }
 
   isCritical(diagnosis: DiagnosisCode): boolean {
     return diagnosis === 'CELL_CONGESTION' || diagnosis === 'RF_INTERFERENCE';
