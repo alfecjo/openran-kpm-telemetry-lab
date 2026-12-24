@@ -215,6 +215,23 @@ size_t curl_write_to_string(void *contents, size_t size, size_t nmemb, void *use
   return total;
 }
 
+std::optional<int64_t> extract_json_int64(const std::string &json, const std::string &key) {
+  const std::string Q(1, 34);
+  std::string pattern = Q + key + Q + ":";
+  size_t pos = json.find(pattern);
+  if (pos == std::string::npos) return std::nullopt;
+  pos += pattern.size();
+  while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) pos++;
+  size_t end = pos;
+  while (end < json.size() && (std::isdigit(json[end]) || json[end] == '-')) end++;
+  if (end == pos) return std::nullopt;
+  try {
+    return std::stoll(json.substr(pos, end - pos));
+  } catch (...) {
+    return std::nullopt;
+  }
+}
+
 std::optional<double> extract_json_number(const std::string &json, const std::string &key) {
   const std::string Q(1, 34);
   std::string pattern = Q + key + Q + ":";
@@ -912,16 +929,14 @@ void process_ue_sample(UeKpmSnapshot &snap, const ue_id_e2sm_t *ue_e2sm,
   if (snap.throughput_dl_kbps.has_value()) {
     evaluate_rc_closed_loop(snap.ue_id, ue_e2sm, *snap.throughput_dl_kbps,
                             snap.throughput_ul_kbps.value_or(0.0),
-                            snap.event_id, origin_ms);
+                            snap.event_id, snap.measurement_timestamp_ms);
   }
 
   if (ue_e2sm != nullptr && g_cfg.simulate_extra_ues > 0) {
     for (uint32_t idx = 1; idx <= g_cfg.simulate_extra_ues; ++idx) {
-      UeKpmSnapshot extra = base_snap;
+      UeKpmSnapshot extra = snap;
       extra.ue_id = snap.ue_id + idx;
-      extra.measurement_timestamp_ms = origin_ms;
-      extra.e2_latency_us = latency_us;
-      extra.event_id = generate_event_id(extra.ue_id, origin_ms);
+      extra.event_id = generate_uuid_v4();
 
       if (extra.throughput_dl_kbps.has_value()) {
         double factor = (idx % 2 == 1) ? 1.28 : 0.86;
@@ -946,10 +961,11 @@ void process_ue_sample(UeKpmSnapshot &snap, const ue_id_e2sm_t *ue_e2sm,
       if (extra.throughput_dl_kbps.has_value()) {
         evaluate_rc_closed_loop(extra.ue_id, ue_e2sm, *extra.throughput_dl_kbps,
                                 extra.throughput_ul_kbps.value_or(0.0),
-                                extra.event_id, origin_ms);
+                                extra.event_id, extra.measurement_timestamp_ms);
       }
     }
   }
+}
 }
 void sm_cb_kpm(sm_ag_if_rd_t const *rd) {
   if (!rd || rd->type != INDICATION_MSG_AGENT_IF_ANS_V0 ||
