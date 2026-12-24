@@ -1063,7 +1063,6 @@ build_kpm_subscription(const ric_report_style_item_t *report_item) {
     kpm_sub.ad->frm_4.action_def_format_1 = fill_act_def_frm_1(report_item);
   }
   return kpm_sub;
-}
 } // namespace
 int main(int argc, char *argv[]) {
   curl_global_init(CURL_GLOBAL_ALL);
