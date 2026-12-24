@@ -11,10 +11,9 @@ Starting from `v2.0.0` / `v2.1.0`, this laboratory goes beyond passive telemetry
 ![Open RAN Closed-Loop KPM + E2SM-RC Dashboard](docs/dashboard-preview.png)
 
 ### Live Terminal & Near-RT RIC Execution (C++17 xApp + E2 Agent)
+
 <img src="docs/demo.gif" alt="Open RAN Near-RT RIC Live Telemetry Stream" width="100%" />
-
 <br/>
-
 <img src="docs/docker_stats_cmder.png" alt="E2SM-RC Closed-Loop Control, Rollback Verification and ARM64 Container Footprint" width="100%" />
 
 ## Architecture
@@ -30,6 +29,8 @@ flowchart LR
     NGINX --> CF["Cloudflare Tunnel<br/>(HTTPS Edge)"]
 ```
 
+> **Note on Emulator Behavior:** While `emu_agent_gnb` validates the `E2SM-RC` control protocol (`CONTROL_ACKNOWLEDGE`), it generates stochastic throughput without persistent Physical Resource Block (PRB) allocation. As a result, `IMPROVED`, `UNCHANGED`, and `DEGRADED -> ROLLED_BACK` outcomes occur naturally during bench testing.
+
 ## Components
 
 1. **`xapp-cpp/` (C++17 Near-RT Closed-Loop xApp):**
@@ -37,16 +38,20 @@ flowchart LR
    - Decouples the near-RT E2 callback from network I/O via a thread-safe `BoundedHttpQueue` and a persistent keep-alive worker thread.
    - Classifies root causes explicitly (`NORMAL`, `CELL_CONGESTION`, `RF_INTERFERENCE`, `INSUFFICIENT_DATA`) to prevent false positives when RF/PRB metrics are absent.
    - Executes deterministic closed-loop actuation over `E2SM-RC` (**Style 1 — Radio Bearer Control / QoS Flow Mapping**) guarded by 3-sample hysteresis, cooldown windows, post-action verification (*Before vs. After*), and **verified automatic rollback** (`QFI=10 -> QFI=1`).
+
 2. **`backend-java/` (Java 21 + Spring Boot 3.4):**
    - Leverages Java 21 **Virtual Threads** (`spring.threads.virtual.enabled=true`) for concurrent ingestion (`POST /api/v1/telemetry` and `POST /api/v1/control-actions`), **Flyway** versioned migrations (`V1`/`V2`) on **PostgreSQL 16**, idempotent deduplication, RFC 7807 `ProblemDetail` validation, and dual real-time **SSE** broadcasting.
+
 3. **`dashboard-angular/` (Angular + Signals):**
    - Reactive dual-cockpit UI built with standalone components and Angular Signals (`signal()`, `computed()`) separating **E2 Protocol Ack** (`ACKED`/`REJECTED`), **RAN Efficacy** (`IMPROVED`/`UNCHANGED`/`DEGRADED`/`REVERTED_VERIFIED`), and **Lifecycle State** (`EXECUTED`/`ROLLED_BACK`), alongside decoupled SLA compliance and RC efficacy KPIs.
+
 4. **Cloud-Native Deployment & CI/CD (`.github/workflows/ci-cd.yml` & `docker-compose.yml`):**
    - Path-filtered multi-arch (`linux/arm64`) container builds published to GitHub Container Registry (`ghcr.io`), orchestrated with PostgreSQL, Nginx, and **Cloudflare Tunnel** for zero-trust HTTPS access.
 
 ## Quick Start
 
 ### 1. Start the Cloud-Native Stack (Docker Compose)
+
 ```bash
 cp .env.example .env
 docker compose pull
@@ -54,7 +59,9 @@ docker compose up -d
 ```
 
 ### 2. Build & Run the Open RAN Layer (Near-RT RIC + E2 Agent + C++17 xApp)
+
 Open three terminals (or `tmux` panes):
+
 ```bash
 # Terminal 1: Near-RT RIC
 ./flexric/build/examples/ric/nearRT-RIC
@@ -81,4 +88,5 @@ set -a && source ../../.env && set +a
   * Initial proof-of-concept subscribing to `E2SM-KPM v3.0` on ARM64 (Raspberry Pi 5) with Java 21 Virtual Threads, PostgreSQL 16, and Angular Signals.
 
 ## Use Case Context
+
 In **5G FWA (Fixed Wireless Access)** and **Private 5G** deployments, operators lose granular visibility and control once traffic leaves the fiber core over the RF air interface. By combining **E2SM-KPM** observability with **E2SM-RC** closed-loop actuation—guarded by hysteresis, cooldown, and verified rollback—this lab demonstrates how software-defined RAN intelligence can detect and remediate per-UE QoS degradation in near-real-time.

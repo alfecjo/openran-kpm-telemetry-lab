@@ -100,7 +100,7 @@ export interface RicControlActionDto {
           <div class="kpi-card">
             <span class="kpi-label">Eficácia Controle E2SM-RC</span>
             <strong class="kpi-value">{{ rcEfficacyRate() | number:'1.0-1' }}%</strong>
-            <span class="kpi-foot">Conformidade SLA (DL): {{ slaCompliance() | number:'1.0-1' }}% ({{ controlActions().length }} ações)</span>
+            <span class="kpi-foot">Conformidade SLA: {{ slaCompliance() | number:'1.0-1' }}% ({{ events().length }} amostras) • {{ controlActions().length }} ações RC</span>
           </div>
         </section>
 
