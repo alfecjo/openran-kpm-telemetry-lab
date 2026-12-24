@@ -11,7 +11,11 @@ Starting from `v2.0.0` / `v2.1.0`, this laboratory goes beyond passive telemetry
 ![Open RAN Closed-Loop KPM + E2SM-RC Dashboard](docs/dashboard-preview.png)
 
 ### Live Terminal & Near-RT RIC Execution (C++17 xApp + E2 Agent)
-<img src="docs/demo.gif" alt="Open RAN Near-RT RIC Live Execution" width="100%" />
+<img src="docs/demo.gif" alt="Open RAN Near-RT RIC Live Telemetry Stream" width="100%" />
+
+<br/>
+
+<img src="docs/docker_stats_cmder.png" alt="E2SM-RC Closed-Loop Control, Rollback Verification and ARM64 Container Footprint" width="100%" />
 
 ## Architecture
 
