@@ -60,7 +60,7 @@ export interface RicControlActionDto {
     <div class="dashboard-container">
       <header class="topbar">
         <div>
-          <h1>Open RAN Near-RT RIC — Closed-Loop KPM + E2SM-RC <span class="version-tag">v2.0</span></h1>
+          <h1>Open RAN Near-RT RIC — Closed-Loop KPM + E2SM-RC <span class="version-tag">v2.1.0</span></h1>
           <p class="subtitle">Telemetria E2SM-KPM, Diagnóstico de Causa Raiz & Controle Determinístico E2SM-RC (ARM64)</p>
         </div>
         <div class="connection-badge" [class.connected]="isConnected()">
