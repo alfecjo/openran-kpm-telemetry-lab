@@ -80,8 +80,8 @@ public class A1PolicyService {
     private A1PolicyEntity createDefaultPolicy() {
         A1PolicyEntity def = new A1PolicyEntity();
         def.setPolicyId(ACTIVE_POLICY_ID);
-        def.setPolicyName("FWA Default Downlink SLA Policy");
-        def.setSlaMinDlKbps(6.00);
+        def.setPolicyName("5G SA eMBB Downlink SLA Policy");
+        def.setSlaMinDlKbps(2000.00);
         def.setTriggerSamples(3);
         def.setVerifySamples(3);
         def.setCooldownMs(15000L);

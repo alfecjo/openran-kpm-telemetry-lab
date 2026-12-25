@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <chrono>
@@ -76,7 +77,7 @@ struct XappConfig {
       get_env_str("XAPP_SOURCE_NODE_ID", "flexric-e2-node");
   uint32_t report_period_ms =
       static_cast<uint32_t>(get_env_uint64("XAPP_REPORT_PERIOD_MS", 1000));
-  double sla_min_dl_kbps = get_env_double("XAPP_SLA_MIN_DL_KBPS", 6.00);
+  double sla_min_dl_kbps = get_env_double("XAPP_SLA_MIN_DL_KBPS", 2000.00);
   size_t queue_max_size =
       static_cast<size_t>(get_env_uint64("XAPP_QUEUE_MAX_SIZE", 1000));
 
@@ -473,6 +474,8 @@ struct ActiveE2Node {
 };
 
 ActiveE2Node g_active_node;
+std::atomic<double> g_cell_prb_dl_used{-1.0};
+std::atomic<double> g_cell_prb_dl_avail{-1.0};
 std::mutex g_rc_mtx;
 
 struct PendingVerification {
@@ -541,17 +544,52 @@ bool send_rc_control_command(const ue_id_e2sm_t *ue_e2sm, int64_t drb_id,
   }
   constexpr int RC_RAN_FUNCTION_ID = 3;
   rc_ctrl_req_data_t *ctrl_req = build_rc_qos_ctrl_req(ue_e2sm, drb_id, qfi);
+
+  // Redireciona temporariamente stdout para detectar CONTROL-FAILURE emitido pelo agente FlexRIC
+  fflush(stdout);
+  int saved_stdout = dup(STDOUT_FILENO);
+  int pipefd[2];
+  bool has_pipe = (pipe(pipefd) == 0);
+  if (has_pipe) {
+    dup2(pipefd[1], STDOUT_FILENO);
+    close(pipefd[1]);
+  }
+
   sm_ans_xapp_t ans =
       control_sm_xapp_api(&g_active_node.id, RC_RAN_FUNCTION_ID, ctrl_req);
+
+  fflush(stdout);
+  std::string captured;
+  if (has_pipe) {
+    dup2(saved_stdout, STDOUT_FILENO);
+    close(saved_stdout);
+    char buf[512];
+    ssize_t n;
+    while ((n = read(pipefd[0], buf, sizeof(buf) - 1)) > 0) {
+      buf[n] = '\0';
+      captured += buf;
+    }
+    close(pipefd[0]);
+    if (!captured.empty()) {
+      std::cout << captured;
+    }
+  } else if (saved_stdout >= 0) {
+    close(saved_stdout);
+  }
+
   free_rc_ctrl_req_data(ctrl_req);
   free(ctrl_req);
-  return ans.success;
+
+  if (!ans.success || captured.find("CONTROL-FAILURE") != std::string::npos) {
+    return false;
+  }
+  return true;
 }
 void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
                              double dl_kbps, double ul_kbps,
                              const std::string &correlation_id,
                              int64_t now_ms) {
-  double cur_sla = 6.0;
+  double cur_sla = 2000.0;
   uint32_t cur_trigger = 3;
   uint32_t cur_verify = 3;
   int64_t cur_cooldown = 15000;
@@ -808,10 +846,19 @@ std::string serialize_snapshot_v1(const UeKpmSnapshot &s) {
 }
 
 void compute_derived_and_diagnosis(UeKpmSnapshot &snap) {
+  if (!snap.prb_dl_used.has_value() &&
+      g_cell_prb_dl_used.load(std::memory_order_relaxed) >= 0.0) {
+    snap.prb_dl_used = g_cell_prb_dl_used.load(std::memory_order_relaxed);
+  }
+  if (!snap.prb_dl_available.has_value() &&
+      g_cell_prb_dl_avail.load(std::memory_order_relaxed) > 0.0) {
+    snap.prb_dl_available = g_cell_prb_dl_avail.load(std::memory_order_relaxed);
+  }
   if (snap.prb_dl_used.has_value() && snap.prb_dl_available.has_value() &&
       snap.prb_dl_available.value() > 0.0) {
-    snap.prb_dl_usage_pct =
+    double raw_pct =
         (snap.prb_dl_used.value() / snap.prb_dl_available.value()) * 100.0;
+    snap.prb_dl_usage_pct = std::min(100.0, std::max(0.0, raw_pct));
   }
   if (snap.prb_ul_used.has_value() && snap.prb_ul_available.has_value() &&
       snap.prb_ul_available.value() > 0.0) {
@@ -990,9 +1037,20 @@ void sm_cb_kpm(sm_ag_if_rd_t const *rd) {
     }
   }
   if (ind->msg.type == FORMAT_1_INDICATION_MESSAGE) {
-    UeKpmSnapshot snap{};
-    parse_kpm_format_1(&ind->msg.frm_1, snap);
-    process_ue_sample(snap, nullptr, origin_ms, latency_us);
+    UeKpmSnapshot cell_snap{};
+    parse_kpm_format_1(&ind->msg.frm_1, cell_snap);
+    if (cell_snap.prb_dl_used.has_value()) {
+      g_cell_prb_dl_used.store(cell_snap.prb_dl_used.value(),
+                               std::memory_order_relaxed);
+    }
+    if (cell_snap.prb_dl_available.has_value()) {
+      g_cell_prb_dl_avail.store(cell_snap.prb_dl_available.value(),
+                                std::memory_order_relaxed);
+    }
+    if (cell_snap.throughput_dl_kbps.has_value() ||
+        cell_snap.throughput_ul_kbps.has_value()) {
+      process_ue_sample(cell_snap, nullptr, origin_ms, latency_us);
+    }
   } else if (ind->msg.type == FORMAT_3_INDICATION_MESSAGE) {
     const kpm_ind_msg_format_3_t *msg = &ind->msg.frm_3;
     for (size_t i = 0; i < msg->ue_meas_report_lst_len; i++) {
@@ -1002,6 +1060,10 @@ void sm_cb_kpm(sm_ag_if_rd_t const *rd) {
         snap.ue_id = ue.gnb.amf_ue_ngap_id;
       }
       parse_kpm_format_1(&msg->meas_report_per_ue[i].ind_msg_format_1, snap);
+      const double dl = snap.throughput_dl_kbps.value_or(0.0);
+      const double ul_kbps = snap.throughput_ul_kbps.value_or(0.0);
+      std::cout << "[E2SM-KPM-UE] UE=" << snap.ue_id << " | DL=" << dl
+                << " kbps | UL=" << ul_kbps << " kbps\n";
       process_ue_sample(snap, &ue, origin_ms, latency_us);
     }
   }
@@ -1028,6 +1090,26 @@ fill_act_def_frm_1(const ric_report_style_item_t *report_item) {
   ad_frm_1.gran_period_ms = g_cfg.report_period_ms;
   return ad_frm_1;
 }
+void fill_sst_matching_cond(kpm_act_def_format_4_t &frm) {
+  frm.matching_cond_lst_len = 1;
+  frm.matching_cond_lst = static_cast<matching_condition_format_4_lst_t *>(
+      calloc(1, sizeof(matching_condition_format_4_lst_t)));
+  auto &test_info = frm.matching_cond_lst[0].test_info_lst;
+  test_info.test_cond_type = S_NSSAI_TEST_COND_TYPE;
+  test_info.S_NSSAI = TRUE_TEST_COND_TYPE;
+  test_info.test_cond =
+      static_cast<test_cond_e *>(calloc(1, sizeof(test_cond_e)));
+  *test_info.test_cond = EQUAL_TEST_COND;
+  test_info.test_cond_value =
+      static_cast<test_cond_value_t *>(calloc(1, sizeof(test_cond_value_t)));
+  test_info.test_cond_value->type = OCTET_STRING_TEST_COND_VALUE;
+  test_info.test_cond_value->octet_string_value =
+      static_cast<byte_array_t *>(calloc(1, sizeof(byte_array_t)));
+  test_info.test_cond_value->octet_string_value->len = 1;
+  test_info.test_cond_value->octet_string_value->buf =
+      static_cast<uint8_t *>(calloc(1, sizeof(uint8_t)));
+  test_info.test_cond_value->octet_string_value->buf[0] = 1;
+}
 kpm_sub_data_t
 build_kpm_subscription(const ric_report_style_item_t *report_item) {
   kpm_sub_data_t kpm_sub{};
@@ -1041,25 +1123,7 @@ build_kpm_subscription(const ric_report_style_item_t *report_item) {
     kpm_sub.ad->frm_1 = fill_act_def_frm_1(report_item);
   } else if (report_item->report_style_type == STYLE_4_RIC_SERVICE_REPORT) {
     kpm_sub.ad->type = FORMAT_4_ACTION_DEFINITION;
-    kpm_sub.ad->frm_4.matching_cond_lst_len = 1;
-    kpm_sub.ad->frm_4.matching_cond_lst =
-        static_cast<matching_condition_format_4_lst_t *>(
-            calloc(1, sizeof(matching_condition_format_4_lst_t)));
-    auto &test_info = kpm_sub.ad->frm_4.matching_cond_lst[0].test_info_lst;
-    test_info.test_cond_type = S_NSSAI_TEST_COND_TYPE;
-    test_info.S_NSSAI = TRUE_TEST_COND_TYPE;
-    test_info.test_cond =
-        static_cast<test_cond_e *>(calloc(1, sizeof(test_cond_e)));
-    *test_info.test_cond = EQUAL_TEST_COND;
-    test_info.test_cond_value =
-        static_cast<test_cond_value_t *>(calloc(1, sizeof(test_cond_value_t)));
-    test_info.test_cond_value->type = OCTET_STRING_TEST_COND_VALUE;
-    test_info.test_cond_value->octet_string_value =
-        static_cast<byte_array_t *>(calloc(1, sizeof(byte_array_t)));
-    test_info.test_cond_value->octet_string_value->len = 1;
-    test_info.test_cond_value->octet_string_value->buf =
-        static_cast<uint8_t *>(calloc(1, sizeof(uint8_t)));
-    test_info.test_cond_value->octet_string_value->buf[0] = 1;
+    fill_sst_matching_cond(kpm_sub.ad->frm_4);
     kpm_sub.ad->frm_4.action_def_format_1 = fill_act_def_frm_1(report_item);
   }
   return kpm_sub;
@@ -1085,7 +1149,7 @@ int main(int argc, char *argv[]) {
     curl_global_cleanup();
     return 1;
   }
-  std::cout << "=== xApp Closed-Loop KPM + E2SM-RC v2.0 (C++17) Iniciado ===\n";
+  std::cout << "=== xApp Closed-Loop KPM + E2SM-RC v5.0.0 (5G SA Real + C++17) Iniciado ===\n";
   std::cout << "SLA DL: " << g_cfg.sla_min_dl_kbps
             << " kbps | Trigger: " << g_cfg.rc_trigger_samples
             << " amostras | Cooldown: " << g_cfg.rc_cooldown_ms << " ms\n";
@@ -1094,7 +1158,12 @@ int main(int argc, char *argv[]) {
   for (size_t i = 0; i < nodes.len; ++i) {
     e2_node_connected_xapp_t *n = &nodes.n[i];
     g_active_node.valid = true;
-    g_active_node.id = n->id;
+    if (!g_active_node.supports_rc_style_1) {
+      g_active_node.id = n->id;
+    }
+    std::string subscribed_styles;
+    bool kpm_present = false;
+    const int ran_type = static_cast<int>(n->id.type);
     for (size_t idx = 0; idx < n->len_rf; ++idx) {
       if (n->rf[idx].id == RC_RAN_FUNCTION_ID) {
         const auto &rc_def = n->rf[idx].defn.rc;
@@ -1106,24 +1175,35 @@ int main(int argc, char *argv[]) {
       }
       if (n->rf[idx].id != KPM_RAN_FUNCTION_ID)
         continue;
+      kpm_present = true;
       const auto &kpm_def = n->rf[idx].defn.kpm;
+      if (kpm_def.sz_ric_report_style_list == 0) {
+        std::cout << "[E2-METRICS] i=" << i << " ran_type=" << ran_type
+                  << " style_list=0\n";
+      }
       for (size_t j = 0; j < kpm_def.sz_ric_report_style_list; ++j) {
         const auto *report_item = &kpm_def.ric_report_style_list[j];
         auto style = report_item->report_style_type;
-        if (style != STYLE_1_RIC_SERVICE_REPORT &&
-            style != STYLE_4_RIC_SERVICE_REPORT) {
-          continue;
-        }
-
         bool has_thp_metric = false;
+        std::string announced;
         for (size_t m = 0; m < report_item->meas_info_for_action_lst_len; ++m) {
           std::string mname(
               reinterpret_cast<const char *>(report_item->meas_info_for_action_lst[m].name.buf),
               report_item->meas_info_for_action_lst[m].name.len);
+          if (!announced.empty()) {
+            announced += ",";
+          }
+          announced += mname;
           if (mname == "DRB.UEThpDl" || mname == "DRB.UEThpUl") {
             has_thp_metric = true;
-            break;
           }
+        }
+        std::cout << "[E2-METRICS] i=" << i << " ran_type=" << ran_type
+                  << " style=" << (style + 1) << " metrics="
+                  << (announced.empty() ? "none" : announced) << "\n";
+        if (style != STYLE_1_RIC_SERVICE_REPORT &&
+            style != STYLE_4_RIC_SERVICE_REPORT) {
+          continue;
         }
         if (!has_thp_metric) {
           continue;
@@ -1132,12 +1212,25 @@ int main(int argc, char *argv[]) {
         sm_ans_xapp_t ans = report_sm_xapp_api(&n->id, KPM_RAN_FUNCTION_ID,
                                                &kpm_sub, sm_cb_kpm);
         if (ans.success) {
+          if (!subscribed_styles.empty()) {
+            subscribed_styles += ",";
+          }
+          subscribed_styles += std::to_string(style + 1);
           std::cout << "[E2-SUB] Assinatura E2SM-KPM ativa (Report Style "
                     << (style + 1) << ")\n";
         }
         free_kpm_sub_data(&kpm_sub);
       }
     }
+    if (!kpm_present) {
+      std::cout << "[E2-METRICS] i=" << i << " ran_type=" << ran_type
+                << " metrics=none\n";
+    }
+    std::cout << "[E2-NODE] i=" << i
+              << " ran_type=" << static_cast<int>(n->id.type)
+              << " styles="
+              << (subscribed_styles.empty() ? "none" : subscribed_styles)
+              << "\n";
   }
   xapp_wait_end_api();
   while (!try_stop_xapp_api()) {

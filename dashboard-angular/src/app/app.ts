@@ -91,7 +91,7 @@ export interface A1PolicyDto {
         <div>
           <h1>
             Open RAN Near-RT RIC — Closed-Loop KPM + E2SM-RC + A1
-            <span class="version-tag">v4.0.0</span>
+            <span class="version-tag">v5.0.0</span>
           </h1>
           <p class="subtitle">
             Telemetria E2SM-KPM, Controle Determinístico E2SM-RC
@@ -147,11 +147,11 @@ export interface A1PolicyDto {
                 type="button"
                 class="btn-preset"
                 (click)="applyPreset(
-                  'FWA Default Downlink SLA Policy',
-                  6.0, 3, 3, 15000, true
+                  '5G SA eMBB Downlink SLA Policy',
+                  2000.0, 3, 3, 15000, true
                 )"
               >
-                FWA Padrão (6 kbps)
+                eMBB 5G SA (2.000 kbps)
               </button>
 
               <button
@@ -159,10 +159,10 @@ export interface A1PolicyDto {
                 class="btn-preset"
                 (click)="applyPreset(
                   'High-Priority Enterprise SLA',
-                  8.5, 2, 3, 10000, true
+                  10000.0, 2, 3, 10000, true
                 )"
               >
-                Alta Prioridade (8.5 kbps)
+                Slice Crítico (10.000 kbps)
               </button>
 
               <button
@@ -170,7 +170,7 @@ export interface A1PolicyDto {
                 class="btn-preset btn-obs"
                 (click)="applyPreset(
                   'Maintenance Observation Mode',
-                  6.0, 3, 3, 15000, false
+                  2000.0, 3, 3, 15000, false
                 )"
               >
                 Somente Observação
@@ -205,7 +205,7 @@ export interface A1PolicyDto {
               step="0.5"
               min="0.5"
               [ngModel]="a1Policy().slaMinDlKbps"
-              (ngModelChange)="updatePolicyField('slaMinDlKbps', $event)"
+              (ngModelChange)="updatePolicyField('slaMinDlKbps', $event)" (input)="updatePolicyField('slaMinDlKbps', $any($event.target).value)"
             />
           </label>
 
@@ -216,7 +216,7 @@ export interface A1PolicyDto {
               min="1"
               max="20"
               [ngModel]="a1Policy().triggerSamples"
-              (ngModelChange)="updatePolicyField('triggerSamples', $event)"
+              (ngModelChange)="updatePolicyField('triggerSamples', $event)" (input)="updatePolicyField('triggerSamples', $any($event.target).value)"
             />
           </label>
 
@@ -227,7 +227,7 @@ export interface A1PolicyDto {
               min="1"
               max="20"
               [ngModel]="a1Policy().verifySamples"
-              (ngModelChange)="updatePolicyField('verifySamples', $event)"
+              (ngModelChange)="updatePolicyField('verifySamples', $event)" (input)="updatePolicyField('verifySamples', $any($event.target).value)"
             />
           </label>
 
@@ -238,7 +238,7 @@ export interface A1PolicyDto {
               step="1000"
               min="1000"
               [ngModel]="a1Policy().cooldownMs"
-              (ngModelChange)="updatePolicyField('cooldownMs', $event)"
+              (ngModelChange)="updatePolicyField('cooldownMs', $event)" (input)="updatePolicyField('cooldownMs', $any($event.target).value)"
             />
           </label>
 
@@ -936,7 +936,7 @@ export class App implements OnInit, OnDestroy {
 
   a1Policy = signal<A1PolicyDto>({
     policyId: 'SLA_DL_MIN_POLICY_V1',
-    policyName: 'FWA Default Downlink SLA Policy',
+    policyName: '5G SA eMBB Downlink SLA Policy',
     slaMinDlKbps: 6.0,
     triggerSamples: 3,
     verifySamples: 3,
@@ -1070,11 +1070,24 @@ export class App implements OnInit, OnDestroy {
 
   updatePolicyField<K extends keyof A1PolicyDto>(
     field: K,
-    value: A1PolicyDto[K]
+    value: unknown
   ): void {
+    let parsed: unknown = value;
+    if (
+      field === 'slaMinDlKbps' ||
+      field === 'triggerSamples' ||
+      field === 'verifySamples' ||
+      field === 'cooldownMs'
+    ) {
+      const n = Number(value);
+      if (!Number.isFinite(n) || n <= 0) {
+        return;
+      }
+      parsed = n;
+    }
     this.a1Policy.update(policy => ({
       ...policy,
-      [field]: value
+      [field]: parsed as A1PolicyDto[K]
     }));
   }
 
@@ -1107,12 +1120,24 @@ export class App implements OnInit, OnDestroy {
 
     this.isSavingPolicy.set(true);
 
+    const cur = this.a1Policy();
+    const cleanPayload = {
+      policyId: cur.policyId || 'SLA_DL_MIN_POLICY_V1',
+      policyName: cur.policyName || '5G SA eMBB Downlink SLA Policy',
+      slaMinDlKbps: Number(cur.slaMinDlKbps) > 0 ? Number(cur.slaMinDlKbps) : 2000,
+      triggerSamples: Number(cur.triggerSamples) > 0 ? Math.round(Number(cur.triggerSamples)) : 3,
+      verifySamples: Number(cur.verifySamples) > 0 ? Math.round(Number(cur.verifySamples)) : 3,
+      cooldownMs: Number(cur.cooldownMs) >= 1000 ? Math.round(Number(cur.cooldownMs)) : 15000,
+      controlEnabled: Boolean(cur.controlEnabled),
+      targetUeId: cur.targetUeId ?? null
+    };
+
     fetch(a1Url, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify(this.a1Policy())
+      body: JSON.stringify(cleanPayload)
     })
       .then(response => {
         if (!response.ok) {
