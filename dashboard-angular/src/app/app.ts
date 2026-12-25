@@ -332,12 +332,7 @@ export interface A1PolicyDto {
             </strong>
 
             <span class="kpi-foot">
-              PRB DL:
-              {{
-                current.derivedMetrics?.prbDlUsagePct != null
-                  ? (current.derivedMetrics!.prbDlUsagePct | number:'1.1-1') + '%'
-                  : 'N/A'
-              }}
+              PRB DL: {{ current.derivedMetrics?.prbDlUsagePct != null ? (current.derivedMetrics!.prbDlUsagePct | number:'1.1-1') + '%' : (current.rawMetrics.prbDlUsed != null ? (current.rawMetrics.prbDlUsed | number:'1.0-0') + ' PRBs (cap. N/A)' : 'N/A') }}
             </span>
           </div>
 
