@@ -43,6 +43,21 @@ flowchart LR
 > * **Protocol Honesty (`E2SM-RC`):** While `OCUDU gNB` natively exposes `E2SM-KPM` telemetry and advertises `E2SM-RC` service models, dynamic QoS Flow Mapping (`Style 1`) actuation is not yet implemented in its open-source MAC scheduler, causing the gNB to return a formal **`E2AP RIC_CONTROL_FAILURE` (`CAUSE: RIC Request`)**. The C++17 xApp intercepts and audits this response faithfully as **`REJECTED | NOT_APPLIED | FAILED`** without fabricating synthetic success. Full closed-loop actuation (`ACKED -> IMPROVED -> EXECUTED` + verified automatic rollback) remains reproducible via the FlexRIC E2 Agent Emulator (`v4.0.0`).
 > * **A1 Governance Boundary:** The policy engine (`/api/v1/a1/policies`) implements an **A1-inspired intent model** (dynamic SLA thresholds, trigger/verification windows, cooldowns, and per-UE scoping with parameter-level xApp acknowledgment) rather than a full O-RAN Non-RT RIC / rApp framework.
 
+### Hardware Resource Envelope & Empirically Measured Footprint (`ARM64 — 4 Cores / 16 GB RAM`)
+
+| Subsystem / Layer | Execution Mode | Measured CPU Load | Measured RAM (RSS) | Architectural Role |
+| :--- | :--- | :---: | :---: | :--- |
+| **`OCUDU gNB` (CU-CP/CU-UP/DU)** | Native ARM64 | `~149%` (1.5 cores) | `~2.55 GiB` | 5G NR Baseband IQ (ZMQ) & E2 Agent |
+| **`srsUE` (5G SA Virtual UE)** | Native ARM64 (`netns`) | `~161%` (1.6 cores) | `~0.80 GiB` | 5G NR Uu Baseband IQ & User-Plane |
+| **`Open5GS 5GC` (Core Network)** | Docker (`arm64`) | `~6.6%` | `~0.67 GiB` | AMF, SMF, UPF, AUSF, UDM, PCF, NRF |
+| **`FlexRIC` + `C++17 xApp`** | Native ARM64 | `< 1.0%` | `< 0.05 GiB` | Deterministic Near-RT E2 Control Loop |
+| **Telemetry API + DB + UI + Edge** | Docker (`arm64`) | `< 1.0%` | `~0.48 GiB` | Java 21, PostgreSQL 16, Angular, Tunnel |
+| **Total System Envelope** | **Ubuntu 24.04 ARM64** | **`~3.2 / 4.0 cores`** | **`6.2 / 15.0 GiB`** | **~9.4 GiB RAM available; CPU-bound by ZMQ RF** |
+
+![Empirical CPU and Memory Footprint on ARM64 Raspberry Pi 5](docs/hardware-footprint.png)
+
+> **Architectural Implication for `v6.0.0` (Hybrid Edge-Server Split):** Empirical profiling confirms that software-defined 5G baseband emulation (`OCUDU gNB` + `srsUE` over ZeroMQ) consumes **~78% of the 4-core ARM64 CPU budget (`~310%` across 400%)**, whereas the native **C++17 Near-RT xApp** requires **`< 1%` CPU**. Consequently, deploying heavy ML training or multi-rApp orchestration directly on the edge ARM64 node would introduce scheduling jitter into real-time RAN threads. In `v6.0.0`, on-device Python rApps are constrained to **low-footprint statistical inference**, while compute-intensive Non-RT RIC and ML pipelines are decoupled to a dedicated **x86_64 (Xeon)** host across the standard O-RAN `A1` network boundary.
+
 ## Components
 
 1. **`5G Standalone RAN & Core Stack` (`Open5GS v2.8.0` + `OCUDU gNB` + `srsUE`):**
