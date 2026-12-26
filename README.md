@@ -1,7 +1,7 @@
 # Open RAN Near-RT RIC — Real 5G SA Closed-Loop KPM, E2SM-RC & Non-RT RIC A1 Lab (`v5.0.0`)
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Online-brightgreen?style=for-the-badge&logo=googlechrome&logoColor=white)](https://openran.mittag1001.com)
-[![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue?style=for-the-badge)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Raspberry_Pi-red?style=for-the-badge&logo=raspberrypi&logoColor=white)](https://www.raspberrypi.com/)
 
 An end-to-end **5G Standalone (SA) + Open RAN Closed-Loop Control, Policy-Driven Governance & Real-Time RAN Observability** experimental testbed running natively on **ARM64 (Raspberry Pi 5, Ubuntu 24.04)**.
