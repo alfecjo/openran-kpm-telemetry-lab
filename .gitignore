@@ -22,6 +22,3 @@ dashboard-angular/.angular/
 
 # variáveis de ambiente
 *.env
-
-# demais
-README_ROTINA_LAB.txt.cache/
