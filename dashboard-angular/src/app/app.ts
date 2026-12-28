@@ -371,7 +371,7 @@ export interface A1PolicyDto {
           </h2>
 
           <span class="rc-badge">
-            Style 1: Radio Bearer Control (QoS Flow Mapping)
+            Style 2: Radio Resource Allocation (Slice PRB Quota)
           </span>
         </div>
 
