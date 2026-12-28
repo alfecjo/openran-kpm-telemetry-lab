@@ -128,11 +128,10 @@ XAPP_SIMULATE_EXTRA_UES=0 ./xapp_throughput_monitor
 * **Over-the-Air SDR Integration:** Replace ZeroMQ virtual baseband links with physical Software-Defined Radio hardware (**USRP B210 / LimeSDR**) for real RF channel impairments (`SINR`, `CQI`, `BLER` variations).
 * **Predictive Anomaly Detection (Python ML Pipeline):** Leverage historical KPI series in PostgreSQL/TimescaleDB within the Python rApp ecosystem to train lightweight anomaly forecasting models complementing deterministic C++17 threshold triggers.
 
-
 ## Evolution & Release History
 
-* **`v5.0.1` — E2SM-RC Style 2 (Action 6) Slice PRB Quota & OCUDU DU Actuation:**
-  * Upgraded closed-loop actuation from Style 1 to **E2SM-RC Style 2 / Action 6 (`build_rc_prb_quota_ctrl_req`)** targeting `ngran_gNB_DU`, achieving compliant `E2AP RIC_CONTROL_ACKNOWLEDGE` (`ACKED`) handshakes on real `OCUDU gNB` alongside statistical RAN efficacy auditing and verified rollback.
+- **v5.0.1 — E2SM-RC Style 2 (Action 6) Slice PRB Quota & OCUDU DU Actuation:**
+    - Upgraded closed-loop actuation from Style 1 to **E2SM-RC Style 2 / Action 6 (`build_rc_prb_quota_ctrl_req`)** strictly targeting `ngran_gNB_DU`, implementing **progressive PRB step escalation (`25% -> 45% -> 65% -> 85%`) with E2 signaling idempotency guards**, achieving compliant E2AP `RIC_CONTROL_ACKNOWLEDGE` (`ACKED`) handshakes on real OCUDU gNB alongside statistical RAN efficacy auditing and verified rollback.
 * **`v5.0.0` — Real 5G Standalone Integration (`Open5GS` + `OCUDU gNB` + `srsUE`) & Protocol Observability:**
   * Integrated end-to-end 5G SA Core + disaggregated 5G NR gNB + ZeroMQ UE on ARM64, enabling real RLC/MAC throughput (`6 Mbps` continuous nominal profile; up to `~28–35 Mbps` peak bursts), physical PRB observability over E2AP, disaggregated CU-UP + DU metric fusion, and live web policy governance publishing.
 * **`v4.0.0` — Multi-UE Closed-Loop Isolation & Per-UE Policy Scoping:**
