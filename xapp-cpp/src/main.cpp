@@ -574,7 +574,7 @@ rc_ctrl_req_data_t *build_rc_prb_quota_ctrl_req(const ue_id_e2sm_t *target_ue,
       ctrl_req->hdr.frmt_1.ue_id.type = GNB_DU_UE_ID_E2SM;
       uint64_t f1ap_id = (target_ue->gnb.gnb_cu_ue_f1ap_lst != nullptr)
                              ? *(target_ue->gnb.gnb_cu_ue_f1ap_lst)
-                             : 1;
+                             : ((target_ue->gnb.amf_ue_ngap_id > 0) ? target_ue->gnb.amf_ue_ngap_id : 1);
       ctrl_req->hdr.frmt_1.ue_id.gnb_du.gnb_cu_ue_f1ap = f1ap_id;
     } else {
       ctrl_req->hdr.frmt_1.ue_id.type = GNB_DU_UE_ID_E2SM;
@@ -619,6 +619,7 @@ struct ActiveE2Node {
 ActiveE2Node g_active_node;
 std::atomic<double> g_cell_prb_dl_used{-1.0};
 std::atomic<double> g_cell_prb_dl_avail{-1.0};
+std::atomic<double> g_cell_prb_dl_pct{-1.0};
 std::mutex g_rc_mtx;
 
 struct PendingVerification {
@@ -867,6 +868,10 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
     return;
   }
 
+  if (dl_kbps <= 0.01 && ul_kbps <= 0.01) {
+    ctx.consecutive_degraded = 0;
+    return;
+  }
   if (dl_kbps < cur_sla) {
     ctx.consecutive_degraded++;
   } else {
@@ -1005,6 +1010,10 @@ void compute_derived_and_diagnosis(UeKpmSnapshot &snap) {
       g_cell_prb_dl_avail.load(std::memory_order_relaxed) > 0.0) {
     snap.prb_dl_available = g_cell_prb_dl_avail.load(std::memory_order_relaxed);
   }
+  if (!snap.prb_dl_usage_pct.has_value() &&
+      g_cell_prb_dl_pct.load(std::memory_order_relaxed) >= 0.0) {
+    snap.prb_dl_usage_pct = g_cell_prb_dl_pct.load(std::memory_order_relaxed);
+  }
   if (snap.prb_dl_used.has_value() && snap.prb_dl_available.has_value() &&
       snap.prb_dl_available.value() > 0.0) {
     double raw_pct =
@@ -1043,13 +1052,19 @@ void compute_derived_and_diagnosis(UeKpmSnapshot &snap) {
     ev << "DL=" << dl << " < SLA e PRB_DL=" << snap.prb_dl_usage_pct.value()
        << "% (>=80%).";
   } else if (has_bad_rf) {
-    snap.diagnosis = "RF_INTERFERENCE";
-    ev << "DL=" << dl << " < SLA com degradacao RF.";
+    snap.diagnosis = "RLC_DROP_OR_DELAY_DEGRADATION";
+    ev << "DL=" << dl << " < SLA com perda/atraso RLC elevado (Drop="
+       << snap.rlc_packet_drop_rate_dl.value_or(0.0) << "%, Delay="
+       << snap.rlc_sdu_delay_dl_ms.value_or(0.0) << "ms).";
+  } else if (snap.prb_dl_usage_pct.has_value() && snap.prb_dl_usage_pct.value() < 20.0) {
+    snap.diagnosis = "LOW_TRAFFIC_DEMAND";
+    ev << "DL=" << dl << " < SLA (" << snap.sla_threshold_dl_kbps
+       << " kbps), mas PRB_DL=" << snap.prb_dl_usage_pct.value()
+       << "% (fonte de trafego ociosa/baixa demanda).";
   } else {
-    snap.diagnosis = "SLA_BREACH_UNKNOWN_CAUSE";
+    snap.diagnosis = "SLA_BREACH_PARTIAL_LOAD";
     ev << "SLA_BREACH: DL=" << dl << " < SLA (" << snap.sla_threshold_dl_kbps
-       << " kbps); causa raiz indeterminada (capacidade PRB e metricas RF nao "
-          "reportadas pelo E2 Node).";
+       << " kbps) com PRB_DL=" << snap.prb_dl_usage_pct.value_or(-1.0) << "%.";
   }
   snap.evidence = ev.str();
 }
@@ -1208,6 +1223,10 @@ void sm_cb_kpm(sm_ag_if_rd_t const *rd) {
     if (cell_snap.prb_dl_available.has_value()) {
       g_cell_prb_dl_avail.store(cell_snap.prb_dl_available.value(),
                                 std::memory_order_relaxed);
+    }
+    if (cell_snap.prb_dl_usage_pct.has_value()) {
+      g_cell_prb_dl_pct.store(cell_snap.prb_dl_usage_pct.value(),
+                              std::memory_order_relaxed);
     }
     if (cell_snap.throughput_dl_kbps.has_value() ||
         cell_snap.throughput_ul_kbps.has_value()) {
