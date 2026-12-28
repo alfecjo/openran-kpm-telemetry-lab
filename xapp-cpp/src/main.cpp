@@ -510,7 +510,8 @@ static seq_ran_param_t make_rc_int_param(uint32_t id, int64_t val) {
   return p;
 }
 
-static seq_ran_param_t make_rc_oct_param(uint32_t id, const std::vector<uint8_t> &bytes) {
+static seq_ran_param_t make_rc_oct_param(uint32_t id,
+                                         const std::vector<uint8_t> &bytes) {
   seq_ran_param_t p{};
   p.ran_param_id = id;
   p.ran_param_val.type = ELEMENT_KEY_FLAG_FALSE_RAN_PARAMETER_VAL_TYPE;
@@ -520,16 +521,18 @@ static seq_ran_param_t make_rc_oct_param(uint32_t id, const std::vector<uint8_t>
   p.ran_param_val.flag_false->octet_str_ran.len = bytes.size();
   p.ran_param_val.flag_false->octet_str_ran.buf =
       static_cast<uint8_t *>(calloc(bytes.size(), sizeof(uint8_t)));
-  std::memcpy(p.ran_param_val.flag_false->octet_str_ran.buf, bytes.data(), bytes.size());
+  std::memcpy(p.ran_param_val.flag_false->octet_str_ran.buf, bytes.data(),
+              bytes.size());
   return p;
 }
 
-static seq_ran_param_t make_rc_struct_param(uint32_t id, std::vector<seq_ran_param_t> fields) {
+static seq_ran_param_t
+make_rc_struct_param(uint32_t id, std::vector<seq_ran_param_t> fields) {
   seq_ran_param_t p{};
   p.ran_param_id = id;
   p.ran_param_val.type = STRUCTURE_RAN_PARAMETER_VAL_TYPE;
-  p.ran_param_val.strct = static_cast<ran_param_struct_t *>(
-      calloc(1, sizeof(ran_param_struct_t)));
+  p.ran_param_val.strct =
+      static_cast<ran_param_struct_t *>(calloc(1, sizeof(ran_param_struct_t)));
   p.ran_param_val.strct->sz_ran_param_struct = fields.size();
   p.ran_param_val.strct->ran_param_struct = static_cast<seq_ran_param_t *>(
       calloc(fields.size(), sizeof(seq_ran_param_t)));
@@ -539,20 +542,24 @@ static seq_ran_param_t make_rc_struct_param(uint32_t id, std::vector<seq_ran_par
   return p;
 }
 
-static seq_ran_param_t make_rc_list_param(uint32_t id, std::vector<seq_ran_param_t> item_fields) {
+static seq_ran_param_t
+make_rc_list_param(uint32_t id, std::vector<seq_ran_param_t> item_fields) {
   seq_ran_param_t p{};
   p.ran_param_id = id;
   p.ran_param_val.type = LIST_RAN_PARAMETER_VAL_TYPE;
-  p.ran_param_val.lst = static_cast<ran_param_list_t *>(
-      calloc(1, sizeof(ran_param_list_t)));
+  p.ran_param_val.lst =
+      static_cast<ran_param_list_t *>(calloc(1, sizeof(ran_param_list_t)));
   p.ran_param_val.lst->sz_lst_ran_param = 1;
-  p.ran_param_val.lst->lst_ran_param = static_cast<lst_ran_param_t *>(
-      calloc(1, sizeof(lst_ran_param_t)));
-  p.ran_param_val.lst->lst_ran_param[0].ran_param_struct.sz_ran_param_struct = item_fields.size();
+  p.ran_param_val.lst->lst_ran_param =
+      static_cast<lst_ran_param_t *>(calloc(1, sizeof(lst_ran_param_t)));
+  p.ran_param_val.lst->lst_ran_param[0].ran_param_struct.sz_ran_param_struct =
+      item_fields.size();
   p.ran_param_val.lst->lst_ran_param[0].ran_param_struct.ran_param_struct =
-      static_cast<seq_ran_param_t *>(calloc(item_fields.size(), sizeof(seq_ran_param_t)));
+      static_cast<seq_ran_param_t *>(
+          calloc(item_fields.size(), sizeof(seq_ran_param_t)));
   for (size_t i = 0; i < item_fields.size(); ++i) {
-    p.ran_param_val.lst->lst_ran_param[0].ran_param_struct.ran_param_struct[i] = item_fields[i];
+    p.ran_param_val.lst->lst_ran_param[0].ran_param_struct.ran_param_struct[i] =
+        item_fields[i];
   }
   return p;
 }
@@ -574,7 +581,9 @@ rc_ctrl_req_data_t *build_rc_prb_quota_ctrl_req(const ue_id_e2sm_t *target_ue,
       ctrl_req->hdr.frmt_1.ue_id.type = GNB_DU_UE_ID_E2SM;
       uint64_t f1ap_id = (target_ue->gnb.gnb_cu_ue_f1ap_lst != nullptr)
                              ? *(target_ue->gnb.gnb_cu_ue_f1ap_lst)
-                             : ((target_ue->gnb.amf_ue_ngap_id > 0) ? target_ue->gnb.amf_ue_ngap_id : 1);
+                             : ((target_ue->gnb.amf_ue_ngap_id > 0)
+                                    ? target_ue->gnb.amf_ue_ngap_id
+                                    : 1);
       ctrl_req->hdr.frmt_1.ue_id.gnb_du.gnb_cu_ue_f1ap = f1ap_id;
     } else {
       ctrl_req->hdr.frmt_1.ue_id.type = GNB_DU_UE_ID_E2SM;
@@ -586,7 +595,8 @@ rc_ctrl_req_data_t *build_rc_prb_quota_ctrl_req(const ue_id_e2sm_t *target_ue,
   seq_ran_param_t snssai_param = make_rc_struct_param(8, {sst_param});
   seq_ran_param_t plmn_param = make_rc_oct_param(7, {0x00, 0xF1, 0x10});
 
-  seq_ran_param_t member_struct = make_rc_struct_param(6, {plmn_param, snssai_param});
+  seq_ran_param_t member_struct =
+      make_rc_struct_param(6, {plmn_param, snssai_param});
   seq_ran_param_t member_list = make_rc_list_param(5, {member_struct});
   seq_ran_param_t rrm_policy = make_rc_struct_param(3, {member_list});
 
@@ -691,7 +701,8 @@ bool send_rc_control_command(const ue_id_e2sm_t *ue_e2sm, int64_t drb_id,
   constexpr int RC_RAN_FUNCTION_ID = 3;
   int64_t min_prb = (qfi > 1) ? 60 : 0;
   int64_t ded_prb = (qfi > 1) ? 20 : 0;
-  rc_ctrl_req_data_t *ctrl_req = build_rc_prb_quota_ctrl_req(ue_e2sm, min_prb, 100, ded_prb);
+  rc_ctrl_req_data_t *ctrl_req =
+      build_rc_prb_quota_ctrl_req(ue_e2sm, min_prb, 100, ded_prb);
 
   // Redireciona temporariamente stdout para detectar CONTROL-FAILURE emitido
   // pelo agente FlexRIC
@@ -909,11 +920,11 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
   bool acked = send_rc_control_command(ue_e2sm, 5, 10);
   std::string req_status = acked ? "ACKED" : "REJECTED";
 
-  std::cout
-      << std::endl
-      << "[E2SM-RC TRIGGER] UE=" << ue_id << " | DL=" << dl_kbps
-      << " kbps | Enviando RIC_CONTROL_REQUEST (Style 2, Action 6, MinPRB=60%, DedPRB=20%) -> Protocolo="
-      << req_status << std::endl;
+  std::cout << std::endl
+            << "[E2SM-RC TRIGGER] UE=" << ue_id << " | DL=" << dl_kbps
+            << " kbps | Enviando RIC_CONTROL_REQUEST (Style 2, Action 6, "
+               "MinPRB=60%, DedPRB=20%) -> Protocolo="
+            << req_status << std::endl;
 
   std::ostringstream before_ss, pending_after_ss;
   before_ss << std::fixed << std::setprecision(2) << "{" << Q << "dl_kbps" << Q
@@ -1042,8 +1053,10 @@ void compute_derived_and_diagnosis(UeKpmSnapshot &snap) {
   }
   bool has_high_prb = snap.prb_dl_usage_pct.has_value() &&
                       snap.prb_dl_usage_pct.value() >= 80.0;
-  bool has_bad_rf = (snap.rlc_packet_drop_rate_dl.has_value() && snap.rlc_packet_drop_rate_dl.value() > 1.0) ||
-                    (snap.rlc_sdu_delay_dl_ms.has_value() && snap.rlc_sdu_delay_dl_ms.value() > 50.0) ||
+  bool has_bad_rf = (snap.rlc_packet_drop_rate_dl.has_value() &&
+                     snap.rlc_packet_drop_rate_dl.value() > 1.0) ||
+                    (snap.rlc_sdu_delay_dl_ms.has_value() &&
+                     snap.rlc_sdu_delay_dl_ms.value() > 50.0) ||
                     (snap.sinr_db.has_value() && snap.sinr_db.value() < 5.0) ||
                     (snap.cqi.has_value() && snap.cqi.value() <= 5.0) ||
                     (snap.bler_dl.has_value() && snap.bler_dl.value() > 10.0);
@@ -1054,9 +1067,10 @@ void compute_derived_and_diagnosis(UeKpmSnapshot &snap) {
   } else if (has_bad_rf) {
     snap.diagnosis = "RLC_DROP_OR_DELAY_DEGRADATION";
     ev << "DL=" << dl << " < SLA com perda/atraso RLC elevado (Drop="
-       << snap.rlc_packet_drop_rate_dl.value_or(0.0) << "%, Delay="
-       << snap.rlc_sdu_delay_dl_ms.value_or(0.0) << "ms).";
-  } else if (snap.prb_dl_usage_pct.has_value() && snap.prb_dl_usage_pct.value() < 20.0) {
+       << snap.rlc_packet_drop_rate_dl.value_or(0.0)
+       << "%, Delay=" << snap.rlc_sdu_delay_dl_ms.value_or(0.0) << "ms).";
+  } else if (snap.prb_dl_usage_pct.has_value() &&
+             snap.prb_dl_usage_pct.value() < 20.0) {
     snap.diagnosis = "LOW_TRAFFIC_DEMAND";
     ev << "DL=" << dl << " < SLA (" << snap.sla_threshold_dl_kbps
        << " kbps), mas PRB_DL=" << snap.prb_dl_usage_pct.value()
@@ -1331,7 +1345,7 @@ int main(int argc, char *argv[]) {
     curl_global_cleanup();
     return 1;
   }
-  std::cout << "=== xApp Closed-Loop KPM + E2SM-RC v5.0.0 (5G SA Real + C++17) "
+  std::cout << "=== xApp Closed-Loop KPM + E2SM-RC v5.0.1 (5G SA Real + C++17) "
                "Iniciado ===\n";
   std::cout << "SLA DL: " << g_cfg.sla_min_dl_kbps
             << " kbps | Trigger: " << g_cfg.rc_trigger_samples
@@ -1355,7 +1369,8 @@ int main(int argc, char *argv[]) {
             if (rc_def.ctrl->seq_ctrl_style[s].style_type == 2) {
               g_active_node.id = n->id;
               g_active_node.supports_rc_style_1 = true;
-              std::cout << "[E2-DISC-RC] O-DU E2SM-RC Style 2 (PRB Quota) selecionado!\n";
+              std::cout << "[E2-DISC-RC] O-DU E2SM-RC Style 2 (PRB Quota) "
+                           "selecionado!\n";
             }
           }
         }

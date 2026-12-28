@@ -1,4 +1,4 @@
-# Open RAN Near-RT RIC — Real 5G SA Closed-Loop KPM, E2SM-RC & Non-RT RIC A1 Lab (`v5.0.0`)
+# Open RAN Near-RT RIC — Real 5G SA Closed-Loop KPM, E2SM-RC & Non-RT RIC A1 Lab (`v5.0.1`)
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Online-brightgreen?style=for-the-badge&logo=googlechrome&logoColor=white)](https://openran.mittag1001.com)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue?style=for-the-badge)](LICENSE)
@@ -11,8 +11,8 @@ An end-to-end **5G Standalone (SA) + Open RAN Closed-Loop Control, Policy-Driven
 ## Research Problem, Implementation & Experimental Rigor
 
 * **What Problem It Solves:** Autonomous Radio Resource Management (RRM) in disaggregated 5G networks requires reconciling two distinct control timescales: deterministic, sub-second closed-loop actuation and high-level analytical intelligence—without relying on proprietary hardware or opaque black-box simulations.
-* **How It Was Implemented (Hybrid Architecture Vision):** In **`v5.0.0`**, this testbed integrates a full open-source **3GPP 5G SA stack** (**Open5GS 5GC** + disaggregated **OCUDU gNB** + **srsUE** over ZeroMQ baseband IQ) with an **O-RAN Near-RT RIC (FlexRIC)** and a native **C++17 xApp**. The xApp handles the time-critical Near-RT loop—subscribing to **E2SM-KPM v3.0** indicators over **E2AP (SCTP)**, fusing disaggregated **CU-UP + DU** telemetry streams, evaluating SLA compliance governed by dynamic **A1-inspired policies**, and dispatching **E2SM-RC (Style 2 — Radio Resource Allocation Control / Action 6: Slice PRB Quota)** requests (`build_rc_prb_quota_ctrl_req`). By design, this low-latency **C++17 Near-RT** foundation prepares the testbed for a **hybrid multi-language O-RAN architecture**, coupling deterministic C++17 execution (`< 1 s`) with **Python-based Non-RT RIC rApps** (`> 1 s`) for ML-driven policy synthesis.
-* **Experimental Rigor & Scope Boundaries:** Every telemetry metric, control request, E2AP acknowledgment, and post-actuation RAN verification is persisted and audited with strict protocol honesty. **Note on O-RAN Scope:** `v5.0.0` validates the **C++17 Near-RT RIC + xApp + E2 interface** over a real 5G SA stack alongside a custom REST-based **A1-inspired Policy Engine**; the **Python Non-RT RIC / rApp** analytical tier and standardized O-RAN `A1-P`/`R1` interfaces are explicitly scoped for `v6.0.0`.
+* **How It Was Implemented (Hybrid Architecture Vision):** In **`v5.0.1`**, this testbed integrates a full open-source **3GPP 5G SA stack** (**Open5GS 5GC** + disaggregated **OCUDU gNB** + **srsUE** over ZeroMQ baseband IQ) with an **O-RAN Near-RT RIC (FlexRIC)** and a native **C++17 xApp**. The xApp handles the time-critical Near-RT loop—subscribing to **E2SM-KPM v3.0** indicators over **E2AP (SCTP)**, fusing disaggregated **CU-UP + DU** telemetry streams, evaluating SLA compliance governed by dynamic **A1-inspired policies**, and dispatching **E2SM-RC (Style 2 — Radio Resource Allocation Control / Action 6: Slice PRB Quota)** requests (`build_rc_prb_quota_ctrl_req`). By design, this low-latency **C++17 Near-RT** foundation prepares the testbed for a **hybrid multi-language O-RAN architecture**, coupling deterministic C++17 execution (`< 1 s`) with **Python-based Non-RT RIC rApps** (`> 1 s`) for ML-driven policy synthesis.
+* **Experimental Rigor & Scope Boundaries:** Every telemetry metric, control request, E2AP acknowledgment, and post-actuation RAN verification is persisted and audited with strict protocol honesty. **Note on O-RAN Scope:** `v5.0.1` validates the **C++17 Near-RT RIC + xApp + E2 interface** over a real 5G SA stack alongside a custom REST-based **A1-inspired Policy Engine**; the **Python Non-RT RIC / rApp** analytical tier and standardized O-RAN `A1-P`/`R1` interfaces are explicitly scoped for `v6.0.0`.
 
 ![Open RAN 5G SA Closed-Loop KPM + E2SM-RC + A1 Dashboard](docs/dashboard-preview.png)
 
@@ -22,7 +22,7 @@ An end-to-end **5G Standalone (SA) + Open RAN Closed-Loop Control, Policy-Driven
 
 <br/>
 
-## Architecture (`v5.0.0` — Real 5G SA + Open RAN)
+## Architecture (`v5.0.1` — Real 5G SA + Open RAN)
 
 ```mermaid
 flowchart LR
@@ -131,9 +131,10 @@ XAPP_SIMULATE_EXTRA_UES=0 ./xapp_throughput_monitor
 
 ## Evolution & Release History
 
-* **`v5.0.0` — Real 5G Standalone Integration (`Open5GS` + `OCUDU gNB` + `srsUE`) & E2SM-RC Style 2 Control:**
-  * Integrated end-to-end 5G SA Core + disaggregated 5G NR gNB + ZeroMQ UE on ARM64, enabling real RLC/MAC throughput (`6 Mbps` continuous nominal profile; up to `~28–35 Mbps` peak bursts) and physical PRB observability over E2AP.
-  * Upgraded closed-loop actuation to **E2SM-RC Style 2 / Action 6 (`build_rc_prb_quota_ctrl_req`)** targeting `ngran_gNB_DU` with real `E2AP RIC_CONTROL_ACKNOWLEDGE` (`ACKED`) handshake, disaggregated CU-UP + DU metric fusion, PRB normalization, and live web policy governance publishing.
+* **`v5.0.1` — E2SM-RC Style 2 (Action 6) Slice PRB Quota & OCUDU DU Actuation:**
+  * Upgraded closed-loop actuation from Style 1 to **E2SM-RC Style 2 / Action 6 (`build_rc_prb_quota_ctrl_req`)** targeting `ngran_gNB_DU`, achieving compliant `E2AP RIC_CONTROL_ACKNOWLEDGE` (`ACKED`) handshakes on real `OCUDU gNB` alongside statistical RAN efficacy auditing and verified rollback.
+* **`v5.0.0` — Real 5G Standalone Integration (`Open5GS` + `OCUDU gNB` + `srsUE`) & Protocol Observability:**
+  * Integrated end-to-end 5G SA Core + disaggregated 5G NR gNB + ZeroMQ UE on ARM64, enabling real RLC/MAC throughput (`6 Mbps` continuous nominal profile; up to `~28–35 Mbps` peak bursts), physical PRB observability over E2AP, disaggregated CU-UP + DU metric fusion, and live web policy governance publishing.
 * **`v4.0.0` — Multi-UE Closed-Loop Isolation & Per-UE Policy Scoping:**
   * Added isolated per-UE state machines, Flyway V4 multi-UE indexing, `?ueId` backend filtering, and a live UE Context Selector in the Angular cockpit.
 * **`v3.1.0` — A1-Inspired Policy Engine, Anti-Oscillation & Auditable Metrics:**

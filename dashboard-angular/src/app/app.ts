@@ -91,7 +91,7 @@ export interface A1PolicyDto {
         <div>
           <h1>
             Open RAN Near-RT RIC — Closed-Loop KPM + E2SM-RC + A1
-            <span class="version-tag">v5.0.0</span>
+            <span class="version-tag">v5.0.1</span>
           </h1>
           <p class="subtitle">
             Telemetria E2SM-KPM, Controle Determinístico E2SM-RC
@@ -1037,7 +1037,7 @@ export class App implements OnInit, OnDestroy {
           });
         }
       })
-      .catch(() => {});
+      .catch(() => { });
 
     fetch(rcBaseUrl + query)
       .then(res => res.json())
@@ -1051,7 +1051,7 @@ export class App implements OnInit, OnDestroy {
           });
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }
 
   isWarning(diagnosis: DiagnosisCode): boolean {
