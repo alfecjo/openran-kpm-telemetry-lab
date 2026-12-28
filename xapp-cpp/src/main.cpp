@@ -647,6 +647,9 @@ struct PendingVerification {
   bool is_rollback{false};
 };
 struct UeControlContext {
+  int prb_step{0}; // 0=Baseline(20/0), 1=(40/10), 2=(60/20), 3=(80/30)
+  uint32_t consecutive_healthy{
+      0}; // Contador de amostras >= SLA para rollback limpo
   uint32_t consecutive_degraded{0};
   int64_t cooldown_until_ms{0};
   std::optional<PendingVerification> pending_verify;
@@ -694,13 +697,22 @@ void enqueue_control_action_audit(
 }
 
 bool send_rc_control_command(const ue_id_e2sm_t *ue_e2sm, int64_t drb_id,
-                             int64_t qfi) {
-  if (!g_active_node.valid || !g_active_node.supports_rc_style_1) {
+                             int64_t qfi, int64_t override_min_prb = -1,
+                             int64_t override_ded_prb = -1) {
+  (void)drb_id;
+  if (!g_active_node.valid || !g_active_node.supports_rc_style_1 ||
+      g_active_node.id.type != ngran_gNB_DU) {
+    std::cerr << "[E2SM-RC SKIP] Controle ignorado: O-DU (ngran_gNB_DU) nao "
+                 "selecionado.\n";
     return false;
   }
+
   constexpr int RC_RAN_FUNCTION_ID = 3;
-  int64_t min_prb = (qfi > 1) ? 60 : 0;
-  int64_t ded_prb = (qfi > 1) ? 20 : 0;
+  int64_t min_prb =
+      (override_min_prb >= 0) ? override_min_prb : ((qfi > 1) ? 60 : 0);
+  int64_t ded_prb =
+      (override_ded_prb >= 0) ? override_ded_prb : ((qfi > 1) ? 20 : 0);
+
   rc_ctrl_req_data_t *ctrl_req =
       build_rc_prb_quota_ctrl_req(ue_e2sm, min_prb, 100, ded_prb);
 
@@ -769,11 +781,23 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
     cur_policy_ver = g_cfg.last_enforced_updated_at;
   }
 
+  // Tabela de degraus RRM: {MinPRB%, DedPRB%} (todos > 0 para conformidade RRM
+  // no O-DU)
+  constexpr int kMinPrbSteps[4] = {25, 45, 65, 85};
+  constexpr int kDedPrbSteps[4] = {5, 10, 20, 30};
+
   std::lock_guard<std::mutex> lock(g_rc_mtx);
   UeControlContext &ctx = g_ue_ctrl_map[ue_id];
   const std::string Q(1, 34);
 
+  // 1. Janela de observacao pos-atuacao
+  // 1. Janela de observacao pos-atuacao
   if (ctx.pending_verify.has_value()) {
+    // Nao avalia eficacia durante silencio entre rajadas (0 kbps)
+    if (dl_kbps <= 0.01 && ul_kbps <= 0.01) {
+      return;
+    }
+
     PendingVerification &pv = ctx.pending_verify.value();
     if (pv.samples_remaining > 1) {
       pv.samples_remaining--;
@@ -797,10 +821,10 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
     }
 
     if (pv.is_rollback) {
-      // Periodo de estabilizacao obrigatorio pos-rollback (2x cooldown base)
       ctx.cooldown_until_ms =
           std::max(ctx.cooldown_until_ms, now_ms + (cur_cooldown * 2));
       ctx.consecutive_degraded = 0;
+      ctx.consecutive_healthy = 0;
     }
 
     std::string final_state =
@@ -819,25 +843,29 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
 
     std::cout << std::endl
               << "[E2SM-RC VERIFY" << (pv.is_rollback ? " ROLLBACK" : "")
-              << "] UE=" << ue_id << " | Before=" << pv.before_dl_kbps
-              << " kbps" << " -> After=" << dl_kbps << " kbps"
-              << " | Eficacia=[" << efficacy << "] | Estado=[" << final_state
-              << "]" << std::endl;
+              << "] UE=" << ue_id << " | Step=" << ctx.prb_step
+              << " | Before=" << pv.before_dl_kbps << " kbps"
+              << " -> After=" << dl_kbps << " kbps" << " | Eficacia=["
+              << efficacy << "] | Estado=[" << final_state << "]" << std::endl;
 
     enqueue_control_action_audit(
         pv.action_id, pv.correlation_id, ue_id, pv.trigger_reason,
         pv.action_type, pv.payload_sent, pv.request_status, final_state,
         before_ss.str(), after_ss.str(), pv.created_at_ms, now_ms);
 
+    // Se degradou apos atuacao, reverte imediatamente ao baseline (Step 0 ->
+    // MinPRB=25%, DedPRB=5%)
     if (efficacy == "DEGRADED" && !pv.is_rollback) {
+      ctx.prb_step = 0;
       std::string rb_id = generate_uuid_v4();
       std::string rb_reason =
           "Rollback automatico: degradacao apos intervencao (" + pv.action_id +
           ")";
-      std::string rb_payload = "{" + Q + "style" + Q + ":1," + Q + "drb_id" +
-                               Q + ":5," + Q + "qfi" + Q + ":1," + Q + "mode" +
-                               Q + ":" + Q + "ROLLBACK" + Q + "}";
-      bool rb_ok = send_rc_control_command(ue_e2sm, 5, 1);
+      std::string rb_payload = "{" + Q + "style" + Q + ":2," + Q + "min_prb" +
+                               Q + ":25," + Q + "ded_prb" + Q + ":5," + Q +
+                               "mode" + Q + ":" + Q + "ROLLBACK" + Q + "}";
+      bool rb_ok = send_rc_control_command(ue_e2sm, 5, 1, kMinPrbSteps[0],
+                                           kDedPrbSteps[0]);
       std::string rb_status = rb_ok ? "ACKED" : "REJECTED";
 
       std::ostringstream rb_pending_ss;
@@ -845,8 +873,8 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
                     << "PENDING_VERIFY" << Q << "}";
 
       std::cout << "[E2SM-RC ROLLBACK] UE=" << ue_id
-                << " | Revertendo QFI=10 -> QFI=1 | Protocolo=" << rb_status
-                << std::endl;
+                << " | Revertendo cota -> MinPRB=25%, DedPRB=5% | Protocolo="
+                << rb_status << std::endl;
 
       if (rb_ok) {
         enqueue_control_action_audit(rb_id, correlation_id, ue_id, rb_reason,
@@ -879,52 +907,99 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
     return;
   }
 
+  // 2. Ignora amostras ociosas (sem trafego ativo)
   if (dl_kbps <= 0.01 && ul_kbps <= 0.01) {
     ctx.consecutive_degraded = 0;
-    return;
-  }
-  if (dl_kbps < cur_sla) {
-    ctx.consecutive_degraded++;
-  } else {
-    ctx.consecutive_degraded = 0;
+    ctx.consecutive_healthy = 0;
     return;
   }
 
   if (!cur_enabled || (cur_target_ue != 0 && cur_target_ue != ue_id)) {
     ctx.consecutive_degraded = 0;
+    ctx.consecutive_healthy = 0;
     return;
   }
 
-  if (ctx.consecutive_degraded < cur_trigger) {
-    return;
+  // 3. Avaliacao de SLA: Degradacao vs Recuperacao (Rollback)
+  bool is_rollback_trigger = false;
+  int next_step = ctx.prb_step;
+
+  if (dl_kbps < cur_sla) {
+    ctx.consecutive_degraded++;
+    ctx.consecutive_healthy = 0;
+
+    if (ctx.consecutive_degraded < cur_trigger) {
+      return;
+    }
+    if (now_ms < ctx.cooldown_until_ms) {
+      return;
+    }
+
+    // Guarda de Idempotencia: se ja atingiu o degrau maximo (Step 3), nao
+    // reenvia comando duplicado
+    if (ctx.prb_step >= 3) {
+      ctx.consecutive_degraded = 0;
+      return;
+    }
+    next_step = ctx.prb_step + 1;
+  } else {
+    ctx.consecutive_degraded = 0;
+    // Se esta operando com cota elevada (Step > 0) e o trafego normalizou,
+    // libera PRBs apos cur_trigger amostras
+    if (ctx.prb_step > 0) {
+      ctx.consecutive_healthy++;
+      if (ctx.consecutive_healthy < cur_trigger ||
+          now_ms < ctx.cooldown_until_ms) {
+        return;
+      }
+      next_step = 0;
+      is_rollback_trigger = true;
+    } else {
+      ctx.consecutive_healthy = 0;
+      return;
+    }
   }
 
-  if (now_ms < ctx.cooldown_until_ms) {
-    return;
-  }
+  const int target_min_prb = kMinPrbSteps[next_step];
+  const int target_ded_prb = kDedPrbSteps[next_step];
 
   ctx.consecutive_degraded = 0;
+  ctx.consecutive_healthy = 0;
   ctx.cooldown_until_ms = now_ms + cur_cooldown;
 
   std::string action_id = generate_uuid_v4();
   std::ostringstream trig_ss;
   trig_ss << std::fixed << std::setprecision(2) << "[" << cur_policy_name
-          << "] " << cur_trigger << " amostras DL < " << cur_sla
-          << " kbps (cd=" << cur_cooldown << "ms)";
+          << "] ";
+  if (is_rollback_trigger) {
+    trig_ss << cur_trigger << " amostras DL >= " << cur_sla
+            << " kbps (liberando cota Step " << ctx.prb_step << "->0)";
+  } else {
+    trig_ss << cur_trigger << " amostras DL < " << cur_sla
+            << " kbps (escalonando Step " << ctx.prb_step << "->" << next_step
+            << ")";
+  }
   std::string trigger_reason = trig_ss.str();
-  std::string action_type = "RC_STYLE2_SLICE_PRB_QUOTA";
-  std::string payload_sent = "{" + Q + "style" + Q + ":1," + Q + "drb_id" + Q +
-                             ":5," + Q + "qfi" + Q + ":10," + Q + "a1_ver" + Q +
-                             ":" + std::to_string(cur_policy_ver) + "}";
+  std::string action_type = is_rollback_trigger ? "RC_STYLE2_PRB_QUOTA_ROLLBACK"
+                                                : "RC_STYLE2_SLICE_PRB_QUOTA";
+  std::string payload_sent =
+      "{" + Q + "style" + Q + ":2," + Q + "step" + Q + ":" +
+      std::to_string(next_step) + "," + Q + "min_prb" + Q + ":" +
+      std::to_string(target_min_prb) + "," + Q + "ded_prb" + Q + ":" +
+      std::to_string(target_ded_prb) + "," + Q + "a1_ver" + Q + ":" +
+      std::to_string(cur_policy_ver) + "}";
 
-  bool acked = send_rc_control_command(ue_e2sm, 5, 10);
+  bool acked = send_rc_control_command(ue_e2sm, 5, is_rollback_trigger ? 1 : 10,
+                                       target_min_prb, target_ded_prb);
   std::string req_status = acked ? "ACKED" : "REJECTED";
 
   std::cout << std::endl
-            << "[E2SM-RC TRIGGER] UE=" << ue_id << " | DL=" << dl_kbps
-            << " kbps | Enviando RIC_CONTROL_REQUEST (Style 2, Action 6, "
-               "MinPRB=60%, DedPRB=20%) -> Protocolo="
-            << req_status << std::endl;
+            << "[E2SM-RC " << (is_rollback_trigger ? "ROLLBACK" : "TRIGGER")
+            << "] UE=" << ue_id << " | DL=" << dl_kbps
+            << " kbps | Enviando RIC_CONTROL_REQUEST (Style 2, Action 6, Step="
+            << next_step << ", MinPRB=" << target_min_prb
+            << "%, DedPRB=" << target_ded_prb
+            << "%) -> Protocolo=" << req_status << std::endl;
 
   std::ostringstream before_ss, pending_after_ss;
   before_ss << std::fixed << std::setprecision(2) << "{" << Q << "dl_kbps" << Q
@@ -934,15 +1009,16 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
                    << "}";
 
   if (acked) {
+    ctx.prb_step = next_step;
+
     enqueue_control_action_audit(action_id, correlation_id, ue_id,
                                  trigger_reason, action_type, payload_sent,
                                  req_status, "OBSERVING", before_ss.str(),
                                  pending_after_ss.str(), now_ms, std::nullopt);
-
     ctx.pending_verify = PendingVerification{
         action_id,   correlation_id, ue_id,      trigger_reason,
         action_type, payload_sent,   req_status, dl_kbps,
-        ul_kbps,     now_ms,         cur_verify, false};
+        ul_kbps,     now_ms,         cur_verify, is_rollback_trigger};
   } else {
     std::ostringstream fail_after_ss;
     fail_after_ss << "{" << Q << "efficacy" << Q << ":" << Q << "NOT_APPLIED"
@@ -1354,23 +1430,26 @@ int main(int argc, char *argv[]) {
   constexpr int RC_RAN_FUNCTION_ID = 3;
   for (size_t i = 0; i < nodes.len; ++i) {
     e2_node_connected_xapp_t *n = &nodes.n[i];
-    g_active_node.valid = true;
-    if (!g_active_node.supports_rc_style_1) {
+    const bool is_du = (n->id.type == ngran_gNB_DU);
+    if (!g_active_node.valid && is_du) {
+      g_active_node.valid = true;
       g_active_node.id = n->id;
     }
     std::string subscribed_styles;
     bool kpm_present = false;
     const int ran_type = static_cast<int>(n->id.type);
     for (size_t idx = 0; idx < n->len_rf; ++idx) {
-      if (n->rf[idx].id == RC_RAN_FUNCTION_ID) {
+      if (n->rf[idx].id == RC_RAN_FUNCTION_ID && is_du) {
         const auto &rc_def = n->rf[idx].defn.rc;
         if (rc_def.ctrl != nullptr && rc_def.ctrl->sz_seq_ctrl_style > 0) {
           for (size_t s = 0; s < rc_def.ctrl->sz_seq_ctrl_style; ++s) {
             if (rc_def.ctrl->seq_ctrl_style[s].style_type == 2) {
+              g_active_node.valid = true;
               g_active_node.id = n->id;
               g_active_node.supports_rc_style_1 = true;
-              std::cout << "[E2-DISC-RC] O-DU E2SM-RC Style 2 (PRB Quota) "
-                           "selecionado!\n";
+              std::cout << "[E2-DISC-RC] O-DU (ngran_gNB_DU) E2SM-RC Style 2 "
+                           "(PRB Quota) "
+                           "selecionado com sucesso!\n";
             }
           }
         }
