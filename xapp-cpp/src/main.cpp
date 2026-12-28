@@ -210,22 +210,29 @@ std::string escape_json(const std::string &s) {
   return oss.str();
 }
 
-size_t curl_write_to_string(void *contents, size_t size, size_t nmemb, void *userp) {
+size_t curl_write_to_string(void *contents, size_t size, size_t nmemb,
+                            void *userp) {
   size_t total = size * nmemb;
-  static_cast<std::string *>(userp)->append(static_cast<char *>(contents), total);
+  static_cast<std::string *>(userp)->append(static_cast<char *>(contents),
+                                            total);
   return total;
 }
 
-std::optional<int64_t> extract_json_int64(const std::string &json, const std::string &key) {
+std::optional<int64_t> extract_json_int64(const std::string &json,
+                                          const std::string &key) {
   const std::string Q(1, 34);
   std::string pattern = Q + key + Q + ":";
   size_t pos = json.find(pattern);
-  if (pos == std::string::npos) return std::nullopt;
+  if (pos == std::string::npos)
+    return std::nullopt;
   pos += pattern.size();
-  while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) pos++;
+  while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t'))
+    pos++;
   size_t end = pos;
-  while (end < json.size() && (std::isdigit(json[end]) || json[end] == '-')) end++;
-  if (end == pos) return std::nullopt;
+  while (end < json.size() && (std::isdigit(json[end]) || json[end] == '-'))
+    end++;
+  if (end == pos)
+    return std::nullopt;
   try {
     return std::stoll(json.substr(pos, end - pos));
   } catch (...) {
@@ -233,16 +240,22 @@ std::optional<int64_t> extract_json_int64(const std::string &json, const std::st
   }
 }
 
-std::optional<double> extract_json_number(const std::string &json, const std::string &key) {
+std::optional<double> extract_json_number(const std::string &json,
+                                          const std::string &key) {
   const std::string Q(1, 34);
   std::string pattern = Q + key + Q + ":";
   size_t pos = json.find(pattern);
-  if (pos == std::string::npos) return std::nullopt;
+  if (pos == std::string::npos)
+    return std::nullopt;
   pos += pattern.size();
-  while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) pos++;
+  while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t'))
+    pos++;
   size_t end = pos;
-  while (end < json.size() && (std::isdigit(json[end]) || json[end] == '.' || json[end] == '-')) end++;
-  if (end == pos) return std::nullopt;
+  while (end < json.size() &&
+         (std::isdigit(json[end]) || json[end] == '.' || json[end] == '-'))
+    end++;
+  if (end == pos)
+    return std::nullopt;
   try {
     return std::stod(json.substr(pos, end - pos));
   } catch (...) {
@@ -250,32 +263,41 @@ std::optional<double> extract_json_number(const std::string &json, const std::st
   }
 }
 
-std::optional<bool> extract_json_bool(const std::string &json, const std::string &key) {
+std::optional<bool> extract_json_bool(const std::string &json,
+                                      const std::string &key) {
   const std::string Q(1, 34);
   std::string pattern = Q + key + Q + ":";
   size_t pos = json.find(pattern);
-  if (pos == std::string::npos) return std::nullopt;
+  if (pos == std::string::npos)
+    return std::nullopt;
   pos += pattern.size();
-  while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) pos++;
-  if (json.compare(pos, 4, "true") == 0) return true;
-  if (json.compare(pos, 5, "false") == 0) return false;
+  while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t'))
+    pos++;
+  if (json.compare(pos, 4, "true") == 0)
+    return true;
+  if (json.compare(pos, 5, "false") == 0)
+    return false;
   return std::nullopt;
 }
 
-std::optional<std::string> extract_json_string(const std::string &json, const std::string &key) {
+std::optional<std::string> extract_json_string(const std::string &json,
+                                               const std::string &key) {
   const std::string Q(1, 34);
   std::string pattern = Q + key + Q + ":" + Q;
   size_t pos = json.find(pattern);
-  if (pos == std::string::npos) return std::nullopt;
+  if (pos == std::string::npos)
+    return std::nullopt;
   pos += pattern.size();
   size_t end = json.find(Q, pos);
-  if (end == std::string::npos) return std::nullopt;
+  if (end == std::string::npos)
+    return std::nullopt;
   return json.substr(pos, end - pos);
 }
 
 void a1_policy_sync_worker() {
   CURL *curl = curl_easy_init();
-  if (!curl) return;
+  if (!curl)
+    return;
 
   curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 600L);
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 300L);
@@ -313,8 +335,11 @@ void a1_policy_sync_worker() {
           g_cfg.rc_verify_samples = static_cast<uint32_t>(*ver_opt);
           g_cfg.rc_cooldown_ms = static_cast<int64_t>(*cd_opt);
           g_cfg.control_enabled = *en_opt;
-          g_cfg.target_ue_id = (target_opt && *target_opt > 0) ? static_cast<uint64_t>(*target_opt) : 0;
-          if (name_opt) g_cfg.active_policy_name = *name_opt;
+          g_cfg.target_ue_id = (target_opt && *target_opt > 0)
+                                   ? static_cast<uint64_t>(*target_opt)
+                                   : 0;
+          if (name_opt)
+            g_cfg.active_policy_name = *name_opt;
 
           if (updated_at != g_cfg.last_enforced_updated_at ||
               (status_opt && *status_opt != "ENFORCED")) {
@@ -326,22 +351,29 @@ void a1_policy_sync_worker() {
         if (need_ack) {
           const std::string Q(1, 34);
           std::string ack_url = g_cfg.a1_policy_url + "/ack";
-          std::string ack_payload = "{" + Q + "updatedAtMs" + Q + ":" + std::to_string(updated_at) + "}";
+          std::string ack_payload = "{" + Q + "updatedAtMs" + Q + ":" +
+                                    std::to_string(updated_at) + "}";
 
-          struct curl_slist *headers = curl_slist_append(nullptr, "Content-Type: application/json");
+          struct curl_slist *headers =
+              curl_slist_append(nullptr, "Content-Type: application/json");
           curl_easy_setopt(curl, CURLOPT_URL, ack_url.c_str());
           curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
           curl_easy_setopt(curl, CURLOPT_POSTFIELDS, ack_payload.c_str());
-          curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, static_cast<long>(ack_payload.size()));
+          curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE,
+                           static_cast<long>(ack_payload.size()));
           std::string discard;
           curl_easy_setopt(curl, CURLOPT_WRITEDATA, &discard);
 
           if (curl_easy_perform(curl) == CURLE_OK) {
-            std::cout << std::endl << "[A1-POLICY ENFORCED] Politica ativa: " << g_cfg.active_policy_name
+            std::cout << std::endl
+                      << "[A1-POLICY ENFORCED] Politica ativa: "
+                      << g_cfg.active_policy_name
                       << " | SLA=" << g_cfg.sla_min_dl_kbps << " kbps"
                       << " | Trigger=" << g_cfg.rc_trigger_samples
                       << " | Cooldown=" << g_cfg.rc_cooldown_ms << " ms"
-                      << " | Controle=" << (g_cfg.control_enabled ? "ATIVO" : "OBSERVACAO") << std::endl;
+                      << " | Controle="
+                      << (g_cfg.control_enabled ? "ATIVO" : "OBSERVACAO")
+                      << std::endl;
           }
           curl_slist_free_all(headers);
           curl_easy_setopt(curl, CURLOPT_HTTPHEADER, nullptr);
@@ -467,6 +499,127 @@ rc_ctrl_req_data_t *build_rc_qos_ctrl_req(const ue_id_e2sm_t *target_ue,
   return ctrl_req;
 }
 
+static seq_ran_param_t make_rc_int_param(uint32_t id, int64_t val) {
+  seq_ran_param_t p{};
+  p.ran_param_id = id;
+  p.ran_param_val.type = ELEMENT_KEY_FLAG_FALSE_RAN_PARAMETER_VAL_TYPE;
+  p.ran_param_val.flag_false = static_cast<ran_parameter_value_t *>(
+      calloc(1, sizeof(ran_parameter_value_t)));
+  p.ran_param_val.flag_false->type = INTEGER_RAN_PARAMETER_VALUE;
+  p.ran_param_val.flag_false->int_ran = val;
+  return p;
+}
+
+static seq_ran_param_t make_rc_oct_param(uint32_t id,
+                                         const std::vector<uint8_t> &bytes) {
+  seq_ran_param_t p{};
+  p.ran_param_id = id;
+  p.ran_param_val.type = ELEMENT_KEY_FLAG_FALSE_RAN_PARAMETER_VAL_TYPE;
+  p.ran_param_val.flag_false = static_cast<ran_parameter_value_t *>(
+      calloc(1, sizeof(ran_parameter_value_t)));
+  p.ran_param_val.flag_false->type = OCTET_STRING_RAN_PARAMETER_VALUE;
+  p.ran_param_val.flag_false->octet_str_ran.len = bytes.size();
+  p.ran_param_val.flag_false->octet_str_ran.buf =
+      static_cast<uint8_t *>(calloc(bytes.size(), sizeof(uint8_t)));
+  std::memcpy(p.ran_param_val.flag_false->octet_str_ran.buf, bytes.data(),
+              bytes.size());
+  return p;
+}
+
+static seq_ran_param_t
+make_rc_struct_param(uint32_t id, std::vector<seq_ran_param_t> fields) {
+  seq_ran_param_t p{};
+  p.ran_param_id = id;
+  p.ran_param_val.type = STRUCTURE_RAN_PARAMETER_VAL_TYPE;
+  p.ran_param_val.strct =
+      static_cast<ran_param_struct_t *>(calloc(1, sizeof(ran_param_struct_t)));
+  p.ran_param_val.strct->sz_ran_param_struct = fields.size();
+  p.ran_param_val.strct->ran_param_struct = static_cast<seq_ran_param_t *>(
+      calloc(fields.size(), sizeof(seq_ran_param_t)));
+  for (size_t i = 0; i < fields.size(); ++i) {
+    p.ran_param_val.strct->ran_param_struct[i] = fields[i];
+  }
+  return p;
+}
+
+static seq_ran_param_t
+make_rc_list_param(uint32_t id, std::vector<seq_ran_param_t> item_fields) {
+  seq_ran_param_t p{};
+  p.ran_param_id = id;
+  p.ran_param_val.type = LIST_RAN_PARAMETER_VAL_TYPE;
+  p.ran_param_val.lst =
+      static_cast<ran_param_list_t *>(calloc(1, sizeof(ran_param_list_t)));
+  p.ran_param_val.lst->sz_lst_ran_param = 1;
+  p.ran_param_val.lst->lst_ran_param =
+      static_cast<lst_ran_param_t *>(calloc(1, sizeof(lst_ran_param_t)));
+  p.ran_param_val.lst->lst_ran_param[0].ran_param_struct.sz_ran_param_struct =
+      item_fields.size();
+  p.ran_param_val.lst->lst_ran_param[0].ran_param_struct.ran_param_struct =
+      static_cast<seq_ran_param_t *>(
+          calloc(item_fields.size(), sizeof(seq_ran_param_t)));
+  for (size_t i = 0; i < item_fields.size(); ++i) {
+    p.ran_param_val.lst->lst_ran_param[0].ran_param_struct.ran_param_struct[i] =
+        item_fields[i];
+  }
+  return p;
+}
+
+rc_ctrl_req_data_t *build_rc_prb_quota_ctrl_req(const ue_id_e2sm_t *target_ue,
+                                                int64_t min_prb_pct,
+                                                int64_t max_prb_pct,
+                                                int64_t ded_prb_pct) {
+  auto *ctrl_req =
+      static_cast<rc_ctrl_req_data_t *>(calloc(1, sizeof(rc_ctrl_req_data_t)));
+
+  ctrl_req->hdr.format = FORMAT_1_E2SM_RC_CTRL_HDR;
+  ctrl_req->hdr.frmt_1.ric_style_type = 2;
+  ctrl_req->hdr.frmt_1.ctrl_act_id = 6;
+  if (target_ue != nullptr) {
+    if (target_ue->type == GNB_DU_UE_ID_E2SM) {
+      ctrl_req->hdr.frmt_1.ue_id = cp_ue_id_e2sm(target_ue);
+    } else if (target_ue->type == GNB_UE_ID_E2SM) {
+      ctrl_req->hdr.frmt_1.ue_id.type = GNB_DU_UE_ID_E2SM;
+      uint64_t f1ap_id = (target_ue->gnb.gnb_cu_ue_f1ap_lst != nullptr)
+                             ? *(target_ue->gnb.gnb_cu_ue_f1ap_lst)
+                             : ((target_ue->gnb.amf_ue_ngap_id > 0)
+                                    ? target_ue->gnb.amf_ue_ngap_id
+                                    : 1);
+      ctrl_req->hdr.frmt_1.ue_id.gnb_du.gnb_cu_ue_f1ap = f1ap_id;
+    } else {
+      ctrl_req->hdr.frmt_1.ue_id.type = GNB_DU_UE_ID_E2SM;
+      ctrl_req->hdr.frmt_1.ue_id.gnb_du.gnb_cu_ue_f1ap = 1;
+    }
+  }
+
+  seq_ran_param_t sst_param = make_rc_oct_param(9, {0x01});
+  seq_ran_param_t snssai_param = make_rc_struct_param(8, {sst_param});
+  seq_ran_param_t plmn_param = make_rc_oct_param(7, {0x00, 0xF1, 0x10});
+
+  seq_ran_param_t member_struct =
+      make_rc_struct_param(6, {plmn_param, snssai_param});
+  seq_ran_param_t member_list = make_rc_list_param(5, {member_struct});
+  seq_ran_param_t rrm_policy = make_rc_struct_param(3, {member_list});
+
+  seq_ran_param_t min_prb = make_rc_int_param(11, min_prb_pct);
+  seq_ran_param_t max_prb = make_rc_int_param(12, max_prb_pct);
+  seq_ran_param_t ded_prb = make_rc_int_param(13, ded_prb_pct);
+
+  seq_ran_param_t ratio_group =
+      make_rc_struct_param(2, {rrm_policy, min_prb, max_prb, ded_prb});
+  seq_ran_param_t ratio_list = make_rc_list_param(1, {ratio_group});
+
+  ctrl_req->msg.format = FORMAT_1_E2SM_RC_CTRL_MSG;
+  ctrl_req->msg.frmt_1.sz_ran_param = 1;
+  ctrl_req->msg.frmt_1.ran_param =
+      static_cast<seq_ran_param_t *>(calloc(1, sizeof(seq_ran_param_t)));
+  ctrl_req->msg.frmt_1.ran_param[0] = ratio_list;
+
+  return ctrl_req;
+}
+
+// Helpers auxiliares para alocar nós da árvore ASN.1 E2SM-RC com segurança
+// (compatível com free_rc_ctrl_req_data)
+
 struct ActiveE2Node {
   bool valid{false};
   global_e2_node_id_t id{};
@@ -476,6 +629,7 @@ struct ActiveE2Node {
 ActiveE2Node g_active_node;
 std::atomic<double> g_cell_prb_dl_used{-1.0};
 std::atomic<double> g_cell_prb_dl_avail{-1.0};
+std::atomic<double> g_cell_prb_dl_pct{-1.0};
 std::mutex g_rc_mtx;
 
 struct PendingVerification {
@@ -507,27 +661,29 @@ void enqueue_control_action_audit(
     int64_t created_at_ms, std::optional<int64_t> completed_at_ms) {
 
   const std::string Q(1, 34);
-  std::string exec_json = execution_result.empty() ? "null" : (Q + execution_result + Q);
-  std::string after_val = after_json.empty() ? "null" : (Q + escape_json(after_json) + Q);
-  std::string comp_val = completed_at_ms.has_value() ? std::to_string(*completed_at_ms) : "null";
+  std::string exec_json =
+      execution_result.empty() ? "null" : (Q + execution_result + Q);
+  std::string after_val =
+      after_json.empty() ? "null" : (Q + escape_json(after_json) + Q);
+  std::string comp_val =
+      completed_at_ms.has_value() ? std::to_string(*completed_at_ms) : "null";
 
   std::ostringstream oss;
-  oss << "{"
-      << Q << "actionId" << Q << ":" << Q << action_id << Q << ","
-      << Q << "correlationId" << Q << ":" << Q << escape_json(correlation_id) << Q << ","
-      << Q << "ueId" << Q << ":" << ue_id << ","
-      << Q << "cellId" << Q << ":" << Q << escape_json(g_cfg.source_node_id) << Q << ","
-      << Q << "policyId" << Q << ":" << Q << escape_json(g_cfg.active_policy_name) << Q << ","
-      << Q << "triggerReason" << Q << ":" << Q << escape_json(trigger_reason) << Q << ","
-      << Q << "actionType" << Q << ":" << Q << escape_json(action_type) << Q << ","
-      << Q << "payloadSent" << Q << ":" << Q << escape_json(payload_sent) << Q << ","
-      << Q << "requestStatus" << Q << ":" << Q << request_status << Q << ","
-      << Q << "executionResult" << Q << ":" << exec_json << ","
-      << Q << "beforeMetricsJson" << Q << ":" << Q << escape_json(before_json) << Q << ","
-      << Q << "afterMetricsJson" << Q << ":" << after_val << ","
-      << Q << "createdAtMs" << Q << ":" << created_at_ms << ","
-      << Q << "completedAtMs" << Q << ":" << comp_val
-      << "}";
+  oss << "{" << Q << "actionId" << Q << ":" << Q << action_id << Q << "," << Q
+      << "correlationId" << Q << ":" << Q << escape_json(correlation_id) << Q
+      << "," << Q << "ueId" << Q << ":" << ue_id << "," << Q << "cellId" << Q
+      << ":" << Q << escape_json(g_cfg.source_node_id) << Q << "," << Q
+      << "policyId" << Q << ":" << Q << escape_json(g_cfg.active_policy_name)
+      << Q << "," << Q << "triggerReason" << Q << ":" << Q
+      << escape_json(trigger_reason) << Q << "," << Q << "actionType" << Q
+      << ":" << Q << escape_json(action_type) << Q << "," << Q << "payloadSent"
+      << Q << ":" << Q << escape_json(payload_sent) << Q << "," << Q
+      << "requestStatus" << Q << ":" << Q << request_status << Q << "," << Q
+      << "executionResult" << Q << ":" << exec_json << "," << Q
+      << "beforeMetricsJson" << Q << ":" << Q << escape_json(before_json) << Q
+      << "," << Q << "afterMetricsJson" << Q << ":" << after_val << "," << Q
+      << "createdAtMs" << Q << ":" << created_at_ms << "," << Q
+      << "completedAtMs" << Q << ":" << comp_val << "}";
 
   g_http_queue.push(HttpOutboxItem{
       g_cfg.control_actions_url,
@@ -543,9 +699,13 @@ bool send_rc_control_command(const ue_id_e2sm_t *ue_e2sm, int64_t drb_id,
     return false;
   }
   constexpr int RC_RAN_FUNCTION_ID = 3;
-  rc_ctrl_req_data_t *ctrl_req = build_rc_qos_ctrl_req(ue_e2sm, drb_id, qfi);
+  int64_t min_prb = (qfi > 1) ? 60 : 0;
+  int64_t ded_prb = (qfi > 1) ? 20 : 0;
+  rc_ctrl_req_data_t *ctrl_req =
+      build_rc_prb_quota_ctrl_req(ue_e2sm, min_prb, 100, ded_prb);
 
-  // Redireciona temporariamente stdout para detectar CONTROL-FAILURE emitido pelo agente FlexRIC
+  // Redireciona temporariamente stdout para detectar CONTROL-FAILURE emitido
+  // pelo agente FlexRIC
   fflush(stdout);
   int saved_stdout = dup(STDOUT_FILENO);
   int pipefd[2];
@@ -638,28 +798,31 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
 
     if (pv.is_rollback) {
       // Periodo de estabilizacao obrigatorio pos-rollback (2x cooldown base)
-      ctx.cooldown_until_ms = std::max(ctx.cooldown_until_ms, now_ms + (cur_cooldown * 2));
+      ctx.cooldown_until_ms =
+          std::max(ctx.cooldown_until_ms, now_ms + (cur_cooldown * 2));
       ctx.consecutive_degraded = 0;
     }
 
-    std::string final_state = pv.is_rollback
-                                  ? "ROLLED_BACK"
-                                  : ((efficacy == "DEGRADED") ? "ROLLED_BACK" : "EXECUTED");
+    std::string final_state =
+        pv.is_rollback
+            ? "ROLLED_BACK"
+            : ((efficacy == "DEGRADED") ? "ROLLED_BACK" : "EXECUTED");
 
     std::ostringstream before_ss, after_ss;
-    before_ss << std::fixed << std::setprecision(2)
-              << "{" << Q << "dl_kbps" << Q << ":" << pv.before_dl_kbps
-              << "," << Q << "ul_kbps" << Q << ":" << pv.before_ul_kbps << "}";
-    after_ss << std::fixed << std::setprecision(2)
-             << "{" << Q << "dl_kbps" << Q << ":" << dl_kbps
-             << "," << Q << "ul_kbps" << Q << ":" << ul_kbps
-             << "," << Q << "delta_pct" << Q << ":" << delta_pct
-             << "," << Q << "efficacy" << Q << ":" << Q << efficacy << Q << "}";
+    before_ss << std::fixed << std::setprecision(2) << "{" << Q << "dl_kbps"
+              << Q << ":" << pv.before_dl_kbps << "," << Q << "ul_kbps" << Q
+              << ":" << pv.before_ul_kbps << "}";
+    after_ss << std::fixed << std::setprecision(2) << "{" << Q << "dl_kbps" << Q
+             << ":" << dl_kbps << "," << Q << "ul_kbps" << Q << ":" << ul_kbps
+             << "," << Q << "delta_pct" << Q << ":" << delta_pct << "," << Q
+             << "efficacy" << Q << ":" << Q << efficacy << Q << "}";
 
-    std::cout << std::endl << "[E2SM-RC VERIFY" << (pv.is_rollback ? " ROLLBACK" : "") << "] UE=" << ue_id
-              << " | Before=" << pv.before_dl_kbps << " kbps"
-              << " -> After=" << dl_kbps << " kbps"
-              << " | Eficacia=[" << efficacy << "] | Estado=[" << final_state << "]" << std::endl;
+    std::cout << std::endl
+              << "[E2SM-RC VERIFY" << (pv.is_rollback ? " ROLLBACK" : "")
+              << "] UE=" << ue_id << " | Before=" << pv.before_dl_kbps
+              << " kbps" << " -> After=" << dl_kbps << " kbps"
+              << " | Eficacia=[" << efficacy << "] | Estado=[" << final_state
+              << "]" << std::endl;
 
     enqueue_control_action_audit(
         pv.action_id, pv.correlation_id, ue_id, pv.trigger_reason,
@@ -668,42 +831,47 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
 
     if (efficacy == "DEGRADED" && !pv.is_rollback) {
       std::string rb_id = generate_uuid_v4();
-      std::string rb_reason = "Rollback automatico: degradacao apos intervencao (" + pv.action_id + ")";
-      std::string rb_payload = "{" + Q + "style" + Q + ":1," + Q + "drb_id" + Q + ":5," + Q + "qfi" + Q + ":1," + Q + "mode" + Q + ":" + Q + "ROLLBACK" + Q + "}";
+      std::string rb_reason =
+          "Rollback automatico: degradacao apos intervencao (" + pv.action_id +
+          ")";
+      std::string rb_payload = "{" + Q + "style" + Q + ":1," + Q + "drb_id" +
+                               Q + ":5," + Q + "qfi" + Q + ":1," + Q + "mode" +
+                               Q + ":" + Q + "ROLLBACK" + Q + "}";
       bool rb_ok = send_rc_control_command(ue_e2sm, 5, 1);
       std::string rb_status = rb_ok ? "ACKED" : "REJECTED";
 
       std::ostringstream rb_pending_ss;
-      rb_pending_ss << "{" << Q << "efficacy" << Q << ":" << Q << "PENDING_VERIFY" << Q << "}";
+      rb_pending_ss << "{" << Q << "efficacy" << Q << ":" << Q
+                    << "PENDING_VERIFY" << Q << "}";
 
       std::cout << "[E2SM-RC ROLLBACK] UE=" << ue_id
-                << " | Revertendo QFI=10 -> QFI=1 | Protocolo=" << rb_status << std::endl;
+                << " | Revertendo QFI=10 -> QFI=1 | Protocolo=" << rb_status
+                << std::endl;
 
       if (rb_ok) {
-        enqueue_control_action_audit(
-            rb_id, correlation_id, ue_id, rb_reason,
-            "RC_STYLE1_QOS_FLOW_ROLLBACK", rb_payload, rb_status,
-            "OBSERVING", after_ss.str(), rb_pending_ss.str(), now_ms, std::nullopt);
+        enqueue_control_action_audit(rb_id, correlation_id, ue_id, rb_reason,
+                                     "RC_STYLE2_PRB_QUOTA_ROLLBACK", rb_payload,
+                                     rb_status, "OBSERVING", after_ss.str(),
+                                     rb_pending_ss.str(), now_ms, std::nullopt);
 
-        ctx.pending_verify = PendingVerification{
-            rb_id,
-            correlation_id,
-            ue_id,
-            rb_reason,
-            "RC_STYLE1_QOS_FLOW_ROLLBACK",
-            rb_payload,
-            rb_status,
-            dl_kbps,
-            ul_kbps,
-            now_ms,
-            cur_verify,
-            true};
+        ctx.pending_verify = PendingVerification{rb_id,
+                                                 correlation_id,
+                                                 ue_id,
+                                                 rb_reason,
+                                                 "RC_STYLE2_PRB_QUOTA_ROLLBACK",
+                                                 rb_payload,
+                                                 rb_status,
+                                                 dl_kbps,
+                                                 ul_kbps,
+                                                 now_ms,
+                                                 cur_verify,
+                                                 true};
         return;
       } else {
-        enqueue_control_action_audit(
-            rb_id, correlation_id, ue_id, rb_reason,
-            "RC_STYLE1_QOS_FLOW_ROLLBACK", rb_payload, rb_status,
-            "FAILED", after_ss.str(), "", now_ms, now_ms);
+        enqueue_control_action_audit(rb_id, correlation_id, ue_id, rb_reason,
+                                     "RC_STYLE2_PRB_QUOTA_ROLLBACK", rb_payload,
+                                     rb_status, "FAILED", after_ss.str(), "",
+                                     now_ms, now_ms);
       }
     }
 
@@ -711,6 +879,10 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
     return;
   }
 
+  if (dl_kbps <= 0.01 && ul_kbps <= 0.01) {
+    ctx.consecutive_degraded = 0;
+    return;
+  }
   if (dl_kbps < cur_sla) {
     ctx.consecutive_degraded++;
   } else {
@@ -736,52 +908,49 @@ void evaluate_rc_closed_loop(uint64_t ue_id, const ue_id_e2sm_t *ue_e2sm,
 
   std::string action_id = generate_uuid_v4();
   std::ostringstream trig_ss;
-  trig_ss << std::fixed << std::setprecision(2)
-          << "[" << cur_policy_name << "] " << cur_trigger
-          << " amostras DL < " << cur_sla << " kbps (cd=" << cur_cooldown << "ms)";
+  trig_ss << std::fixed << std::setprecision(2) << "[" << cur_policy_name
+          << "] " << cur_trigger << " amostras DL < " << cur_sla
+          << " kbps (cd=" << cur_cooldown << "ms)";
   std::string trigger_reason = trig_ss.str();
-  std::string action_type = "RC_STYLE1_QOS_FLOW_MAPPING";
-  std::string payload_sent = "{" + Q + "style" + Q + ":1," + Q + "drb_id" + Q + ":5," + Q + "qfi" + Q + ":10," + Q + "a1_ver" + Q + ":" + std::to_string(cur_policy_ver) + "}";
+  std::string action_type = "RC_STYLE2_SLICE_PRB_QUOTA";
+  std::string payload_sent = "{" + Q + "style" + Q + ":1," + Q + "drb_id" + Q +
+                             ":5," + Q + "qfi" + Q + ":10," + Q + "a1_ver" + Q +
+                             ":" + std::to_string(cur_policy_ver) + "}";
 
   bool acked = send_rc_control_command(ue_e2sm, 5, 10);
   std::string req_status = acked ? "ACKED" : "REJECTED";
 
-  std::cout << std::endl << "[E2SM-RC TRIGGER] UE=" << ue_id << " | DL=" << dl_kbps
-            << " kbps | Enviando RIC_CONTROL_REQUEST (Style 1, QFI=10) -> Protocolo="
+  std::cout << std::endl
+            << "[E2SM-RC TRIGGER] UE=" << ue_id << " | DL=" << dl_kbps
+            << " kbps | Enviando RIC_CONTROL_REQUEST (Style 2, Action 6, "
+               "MinPRB=60%, DedPRB=20%) -> Protocolo="
             << req_status << std::endl;
 
   std::ostringstream before_ss, pending_after_ss;
-  before_ss << std::fixed << std::setprecision(2)
-            << "{" << Q << "dl_kbps" << Q << ":" << dl_kbps
-            << "," << Q << "ul_kbps" << Q << ":" << ul_kbps << "}";
-  pending_after_ss << "{" << Q << "efficacy" << Q << ":" << Q << "PENDING" << Q << "}";
+  before_ss << std::fixed << std::setprecision(2) << "{" << Q << "dl_kbps" << Q
+            << ":" << dl_kbps << "," << Q << "ul_kbps" << Q << ":" << ul_kbps
+            << "}";
+  pending_after_ss << "{" << Q << "efficacy" << Q << ":" << Q << "PENDING" << Q
+                   << "}";
 
   if (acked) {
-    enqueue_control_action_audit(
-        action_id, correlation_id, ue_id, trigger_reason, action_type,
-        payload_sent, req_status, "OBSERVING", before_ss.str(), pending_after_ss.str(), now_ms,
-        std::nullopt);
+    enqueue_control_action_audit(action_id, correlation_id, ue_id,
+                                 trigger_reason, action_type, payload_sent,
+                                 req_status, "OBSERVING", before_ss.str(),
+                                 pending_after_ss.str(), now_ms, std::nullopt);
 
     ctx.pending_verify = PendingVerification{
-        action_id,
-        correlation_id,
-        ue_id,
-        trigger_reason,
-        action_type,
-        payload_sent,
-        req_status,
-        dl_kbps,
-        ul_kbps,
-        now_ms,
-        cur_verify,
-        false};
+        action_id,   correlation_id, ue_id,      trigger_reason,
+        action_type, payload_sent,   req_status, dl_kbps,
+        ul_kbps,     now_ms,         cur_verify, false};
   } else {
     std::ostringstream fail_after_ss;
-    fail_after_ss << "{" << Q << "efficacy" << Q << ":" << Q << "NOT_APPLIED" << Q << "}";
-    enqueue_control_action_audit(
-        action_id, correlation_id, ue_id, trigger_reason, action_type,
-        payload_sent, req_status, "FAILED", before_ss.str(), fail_after_ss.str(), now_ms,
-        now_ms);
+    fail_after_ss << "{" << Q << "efficacy" << Q << ":" << Q << "NOT_APPLIED"
+                  << Q << "}";
+    enqueue_control_action_audit(action_id, correlation_id, ue_id,
+                                 trigger_reason, action_type, payload_sent,
+                                 req_status, "FAILED", before_ss.str(),
+                                 fail_after_ss.str(), now_ms, now_ms);
   }
 }
 
@@ -802,6 +971,7 @@ struct UeKpmSnapshot {
   std::optional<double> cqi;
   std::optional<double> bler_dl;
   std::optional<double> rlc_packet_drop_rate_dl;
+  std::optional<double> rlc_sdu_delay_dl_ms;
   std::optional<double> packet_success_rate_ul;
   std::optional<double> prb_dl_usage_pct;
   std::optional<double> prb_ul_usage_pct;
@@ -812,36 +982,33 @@ struct UeKpmSnapshot {
 std::string serialize_snapshot_v1(const UeKpmSnapshot &s) {
   const std::string Q(1, 34);
   std::ostringstream oss;
-  oss << std::fixed << std::setprecision(2) << "{"
-      << Q << "schemaVersion" << Q << ":" << Q << s.schema_version << Q << ","
-      << Q << "eventId" << Q << ":" << Q << escape_json(s.event_id) << Q << ","
-      << Q << "sourceNodeId" << Q << ":" << Q << escape_json(s.source_node_id) << Q << ","
-      << Q << "measurementTimestampMs" << Q << ":" << s.measurement_timestamp_ms << ","
-      << Q << "e2IndicationLatencyUs" << Q << ":" << s.e2_latency_us << ","
-      << Q << "ueId" << Q << ":" << s.ue_id << ","
-      << Q << "rawMetrics" << Q << ":{"
-      << Q << "throughputDlKbps" << Q << ":" << opt_to_json(s.throughput_dl_kbps) << ","
-      << Q << "throughputUlKbps" << Q << ":" << opt_to_json(s.throughput_ul_kbps) << ","
-      << Q << "prbDlUsed" << Q << ":" << opt_to_json(s.prb_dl_used) << ","
-      << Q << "prbDlAvailable" << Q << ":" << opt_to_json(s.prb_dl_available) << ","
-      << Q << "prbUlUsed" << Q << ":" << opt_to_json(s.prb_ul_used) << ","
-      << Q << "prbUlAvailable" << Q << ":" << opt_to_json(s.prb_ul_available) << ","
-      << Q << "sinrDb" << Q << ":" << opt_to_json(s.sinr_db) << ","
-      << Q << "cqi" << Q << ":" << opt_to_json(s.cqi) << ","
-      << Q << "blerDl" << Q << ":" << opt_to_json(s.bler_dl) << ","
-      << Q << "rlcPacketDropRateDl" << Q << ":" << opt_to_json(s.rlc_packet_drop_rate_dl) << ","
-      << Q << "packetSuccessRateUl" << Q << ":" << opt_to_json(s.packet_success_rate_ul)
-      << "},"
-      << Q << "derivedMetrics" << Q << ":{"
-      << Q << "prbDlUsagePct" << Q << ":" << opt_to_json(s.prb_dl_usage_pct) << ","
-      << Q << "prbUlUsagePct" << Q << ":" << opt_to_json(s.prb_ul_usage_pct)
-      << "},"
-      << Q << "evaluation" << Q << ":{"
-      << Q << "slaThresholdDlKbps" << Q << ":" << s.sla_threshold_dl_kbps << ","
-      << Q << "diagnosis" << Q << ":" << Q << s.diagnosis << Q << ","
-      << Q << "evidence" << Q << ":" << Q << escape_json(s.evidence) << Q
-      << "}"
-      << "}";
+  oss << std::fixed << std::setprecision(2) << "{" << Q << "schemaVersion" << Q
+      << ":" << Q << s.schema_version << Q << "," << Q << "eventId" << Q << ":"
+      << Q << escape_json(s.event_id) << Q << "," << Q << "sourceNodeId" << Q
+      << ":" << Q << escape_json(s.source_node_id) << Q << "," << Q
+      << "measurementTimestampMs" << Q << ":" << s.measurement_timestamp_ms
+      << "," << Q << "e2IndicationLatencyUs" << Q << ":" << s.e2_latency_us
+      << "," << Q << "ueId" << Q << ":" << s.ue_id << "," << Q << "rawMetrics"
+      << Q << ":{" << Q << "throughputDlKbps" << Q << ":"
+      << opt_to_json(s.throughput_dl_kbps) << "," << Q << "throughputUlKbps"
+      << Q << ":" << opt_to_json(s.throughput_ul_kbps) << "," << Q
+      << "prbDlUsed" << Q << ":" << opt_to_json(s.prb_dl_used) << "," << Q
+      << "prbDlAvailable" << Q << ":" << opt_to_json(s.prb_dl_available) << ","
+      << Q << "prbUlUsed" << Q << ":" << opt_to_json(s.prb_ul_used) << "," << Q
+      << "prbUlAvailable" << Q << ":" << opt_to_json(s.prb_ul_available) << ","
+      << Q << "sinrDb" << Q << ":" << opt_to_json(s.sinr_db) << "," << Q
+      << "cqi" << Q << ":" << opt_to_json(s.cqi) << "," << Q << "blerDl" << Q
+      << ":" << opt_to_json(s.bler_dl) << "," << Q << "rlcPacketDropRateDl" << Q
+      << ":" << opt_to_json(s.rlc_packet_drop_rate_dl) << "," << Q
+      << "packetSuccessRateUl" << Q << ":"
+      << opt_to_json(s.packet_success_rate_ul) << "}," << Q << "derivedMetrics"
+      << Q << ":{" << Q << "prbDlUsagePct" << Q << ":"
+      << opt_to_json(s.prb_dl_usage_pct) << "," << Q << "prbUlUsagePct" << Q
+      << ":" << opt_to_json(s.prb_ul_usage_pct) << "}," << Q << "evaluation"
+      << Q << ":{" << Q << "slaThresholdDlKbps" << Q << ":"
+      << s.sla_threshold_dl_kbps << "," << Q << "diagnosis" << Q << ":" << Q
+      << s.diagnosis << Q << "," << Q << "evidence" << Q << ":" << Q
+      << escape_json(s.evidence) << Q << "}" << "}";
   return oss.str();
 }
 
@@ -853,6 +1020,10 @@ void compute_derived_and_diagnosis(UeKpmSnapshot &snap) {
   if (!snap.prb_dl_available.has_value() &&
       g_cell_prb_dl_avail.load(std::memory_order_relaxed) > 0.0) {
     snap.prb_dl_available = g_cell_prb_dl_avail.load(std::memory_order_relaxed);
+  }
+  if (!snap.prb_dl_usage_pct.has_value() &&
+      g_cell_prb_dl_pct.load(std::memory_order_relaxed) >= 0.0) {
+    snap.prb_dl_usage_pct = g_cell_prb_dl_pct.load(std::memory_order_relaxed);
   }
   if (snap.prb_dl_used.has_value() && snap.prb_dl_available.has_value() &&
       snap.prb_dl_available.value() > 0.0) {
@@ -882,7 +1053,11 @@ void compute_derived_and_diagnosis(UeKpmSnapshot &snap) {
   }
   bool has_high_prb = snap.prb_dl_usage_pct.has_value() &&
                       snap.prb_dl_usage_pct.value() >= 80.0;
-  bool has_bad_rf = (snap.sinr_db.has_value() && snap.sinr_db.value() < 5.0) ||
+  bool has_bad_rf = (snap.rlc_packet_drop_rate_dl.has_value() &&
+                     snap.rlc_packet_drop_rate_dl.value() > 1.0) ||
+                    (snap.rlc_sdu_delay_dl_ms.has_value() &&
+                     snap.rlc_sdu_delay_dl_ms.value() > 50.0) ||
+                    (snap.sinr_db.has_value() && snap.sinr_db.value() < 5.0) ||
                     (snap.cqi.has_value() && snap.cqi.value() <= 5.0) ||
                     (snap.bler_dl.has_value() && snap.bler_dl.value() > 10.0);
   if (has_high_prb) {
@@ -890,12 +1065,20 @@ void compute_derived_and_diagnosis(UeKpmSnapshot &snap) {
     ev << "DL=" << dl << " < SLA e PRB_DL=" << snap.prb_dl_usage_pct.value()
        << "% (>=80%).";
   } else if (has_bad_rf) {
-    snap.diagnosis = "RF_INTERFERENCE";
-    ev << "DL=" << dl << " < SLA com degradacao RF.";
+    snap.diagnosis = "RLC_DROP_OR_DELAY_DEGRADATION";
+    ev << "DL=" << dl << " < SLA com perda/atraso RLC elevado (Drop="
+       << snap.rlc_packet_drop_rate_dl.value_or(0.0)
+       << "%, Delay=" << snap.rlc_sdu_delay_dl_ms.value_or(0.0) << "ms).";
+  } else if (snap.prb_dl_usage_pct.has_value() &&
+             snap.prb_dl_usage_pct.value() < 20.0) {
+    snap.diagnosis = "LOW_TRAFFIC_DEMAND";
+    ev << "DL=" << dl << " < SLA (" << snap.sla_threshold_dl_kbps
+       << " kbps), mas PRB_DL=" << snap.prb_dl_usage_pct.value()
+       << "% (fonte de trafego ociosa/baixa demanda).";
   } else {
-    snap.diagnosis = "SLA_BREACH_UNKNOWN_CAUSE";
+    snap.diagnosis = "SLA_BREACH_PARTIAL_LOAD";
     ev << "SLA_BREACH: DL=" << dl << " < SLA (" << snap.sla_threshold_dl_kbps
-       << " kbps); causa raiz indeterminada (capacidade PRB e metricas RF nao reportadas pelo E2 Node).";
+       << " kbps) com PRB_DL=" << snap.prb_dl_usage_pct.value_or(-1.0) << "%.";
   }
   snap.evidence = ev.str();
 }
@@ -925,9 +1108,12 @@ void parse_kpm_format_1(const kpm_ind_msg_format_1_t *msg_frm_1,
           snap.throughput_dl_kbps = val;
         } else if (meas_name == "DRB.UEThpUl") {
           snap.throughput_ul_kbps = val;
-        } else if (meas_name == "RRU.PrbTotDl" ||
-                   meas_name == "RRU.PrbUsedDl") {
+        } else if (meas_name == "RRU.PrbTotDl") {
+          snap.prb_dl_usage_pct = std::min(100.0, std::max(0.0, val));
+        } else if (meas_name == "RRU.PrbUsedDl") {
           snap.prb_dl_used = val;
+        } else if (meas_name == "DRB.RlcSduDelayDl") {
+          snap.rlc_sdu_delay_dl_ms = val;
         } else if (meas_name == "RRU.PrbAvailDl") {
           snap.prb_dl_available = val;
         } else if (meas_name == "RRU.PrbTotUl" ||
@@ -990,7 +1176,8 @@ void process_ue_sample(UeKpmSnapshot &snap, const ue_id_e2sm_t *ue_e2sm,
         extra.throughput_dl_kbps = (*extra.throughput_dl_kbps) * factor;
       }
       if (extra.throughput_ul_kbps.has_value()) {
-        extra.throughput_ul_kbps = (*extra.throughput_ul_kbps) * (idx % 2 == 1 ? 1.15 : 0.90);
+        extra.throughput_ul_kbps =
+            (*extra.throughput_ul_kbps) * (idx % 2 == 1 ? 1.15 : 0.90);
       }
       if (extra.prb_dl_used.has_value()) {
         extra.prb_dl_used = (*extra.prb_dl_used) * (idx % 2 == 1 ? 0.75 : 1.15);
@@ -1000,10 +1187,11 @@ void process_ue_sample(UeKpmSnapshot &snap, const ue_id_e2sm_t *ue_e2sm,
       std::string extra_json = serialize_snapshot_v1(extra);
       std::ostringstream extra_lbl;
       extra_lbl << std::fixed << std::setprecision(2)
-                << "[E2SM-KPM] UE=" << extra.ue_id << " | DL="
-                << extra.throughput_dl_kbps.value_or(0.0) << " kbps | "
-                << extra.diagnosis;
-      g_http_queue.push(HttpOutboxItem{g_cfg.telemetry_url, extra_lbl.str(), std::move(extra_json)});
+                << "[E2SM-KPM] UE=" << extra.ue_id
+                << " | DL=" << extra.throughput_dl_kbps.value_or(0.0)
+                << " kbps | " << extra.diagnosis;
+      g_http_queue.push(HttpOutboxItem{g_cfg.telemetry_url, extra_lbl.str(),
+                                       std::move(extra_json)});
 
       if (extra.throughput_dl_kbps.has_value()) {
         evaluate_rc_closed_loop(extra.ue_id, ue_e2sm, *extra.throughput_dl_kbps,
@@ -1013,7 +1201,7 @@ void process_ue_sample(UeKpmSnapshot &snap, const ue_id_e2sm_t *ue_e2sm,
     }
   }
 }
-}
+} // namespace
 void sm_cb_kpm(sm_ag_if_rd_t const *rd) {
   if (!rd || rd->type != INDICATION_MSG_AGENT_IF_ANS_V0 ||
       rd->ind.type != KPM_STATS_V3_0) {
@@ -1025,14 +1213,17 @@ void sm_cb_kpm(sm_ag_if_rd_t const *rd) {
                            .count();
   int64_t now_us = time_now_us();
   const kpm_ind_data_t *ind = &rd->ind.kpm.ind;
-  int64_t raw_start = static_cast<int64_t>(ind->hdr.kpm_ric_ind_hdr_format_1.collectStartTime);
-  bool valid_start = (raw_start > 1600000000LL); // Epoch em segundos (>= ano 2020)
+  int64_t raw_start =
+      static_cast<int64_t>(ind->hdr.kpm_ric_ind_hdr_format_1.collectStartTime);
+  bool valid_start =
+      (raw_start > 1600000000LL); // Epoch em segundos (>= ano 2020)
   int64_t origin_ms = valid_start ? (raw_start * 1000LL) : arrival_ms;
   int64_t latency_us = 0;
 
   if (valid_start && now_us >= 0) {
     int64_t collect_start_us = raw_start * 1000000LL;
-    if (now_us >= collect_start_us && (now_us - collect_start_us) < 60000000LL) {
+    if (now_us >= collect_start_us &&
+        (now_us - collect_start_us) < 60000000LL) {
       latency_us = now_us - collect_start_us;
     }
   }
@@ -1046,6 +1237,10 @@ void sm_cb_kpm(sm_ag_if_rd_t const *rd) {
     if (cell_snap.prb_dl_available.has_value()) {
       g_cell_prb_dl_avail.store(cell_snap.prb_dl_available.value(),
                                 std::memory_order_relaxed);
+    }
+    if (cell_snap.prb_dl_usage_pct.has_value()) {
+      g_cell_prb_dl_pct.store(cell_snap.prb_dl_usage_pct.value(),
+                              std::memory_order_relaxed);
     }
     if (cell_snap.throughput_dl_kbps.has_value() ||
         cell_snap.throughput_ul_kbps.has_value()) {
@@ -1142,14 +1337,16 @@ int main(int argc, char *argv[]) {
   if (nodes.len == 0) {
     std::cerr << "[Erro] Nenhum no E2 conectado ao Near-RT RIC.\n";
     g_a1_stop.store(true, std::memory_order_relaxed);
-  if (g_a1_thread.joinable()) g_a1_thread.join();
-  g_http_queue.shutdown();
+    if (g_a1_thread.joinable())
+      g_a1_thread.join();
+    g_http_queue.shutdown();
     if (g_worker_thread.joinable())
       g_worker_thread.join();
     curl_global_cleanup();
     return 1;
   }
-  std::cout << "=== xApp Closed-Loop KPM + E2SM-RC v5.0.0 (5G SA Real + C++17) Iniciado ===\n";
+  std::cout << "=== xApp Closed-Loop KPM + E2SM-RC v5.0.1 (5G SA Real + C++17) "
+               "Iniciado ===\n";
   std::cout << "SLA DL: " << g_cfg.sla_min_dl_kbps
             << " kbps | Trigger: " << g_cfg.rc_trigger_samples
             << " amostras | Cooldown: " << g_cfg.rc_cooldown_ms << " ms\n";
@@ -1168,9 +1365,14 @@ int main(int argc, char *argv[]) {
       if (n->rf[idx].id == RC_RAN_FUNCTION_ID) {
         const auto &rc_def = n->rf[idx].defn.rc;
         if (rc_def.ctrl != nullptr && rc_def.ctrl->sz_seq_ctrl_style > 0) {
-          g_active_node.supports_rc_style_1 = true;
-          std::cout << "[E2-DISC-RC] E2SM-RC ativo (Control Styles: "
-                    << rc_def.ctrl->sz_seq_ctrl_style << ")\n";
+          for (size_t s = 0; s < rc_def.ctrl->sz_seq_ctrl_style; ++s) {
+            if (rc_def.ctrl->seq_ctrl_style[s].style_type == 2) {
+              g_active_node.id = n->id;
+              g_active_node.supports_rc_style_1 = true;
+              std::cout << "[E2-DISC-RC] O-DU E2SM-RC Style 2 (PRB Quota) "
+                           "selecionado!\n";
+            }
+          }
         }
       }
       if (n->rf[idx].id != KPM_RAN_FUNCTION_ID)
@@ -1188,7 +1390,8 @@ int main(int argc, char *argv[]) {
         std::string announced;
         for (size_t m = 0; m < report_item->meas_info_for_action_lst_len; ++m) {
           std::string mname(
-              reinterpret_cast<const char *>(report_item->meas_info_for_action_lst[m].name.buf),
+              reinterpret_cast<const char *>(
+                  report_item->meas_info_for_action_lst[m].name.buf),
               report_item->meas_info_for_action_lst[m].name.len);
           if (!announced.empty()) {
             announced += ",";
@@ -1199,8 +1402,9 @@ int main(int argc, char *argv[]) {
           }
         }
         std::cout << "[E2-METRICS] i=" << i << " ran_type=" << ran_type
-                  << " style=" << (style + 1) << " metrics="
-                  << (announced.empty() ? "none" : announced) << "\n";
+                  << " style=" << (style + 1)
+                  << " metrics=" << (announced.empty() ? "none" : announced)
+                  << "\n";
         if (style != STYLE_1_RIC_SERVICE_REPORT &&
             style != STYLE_4_RIC_SERVICE_REPORT) {
           continue;
@@ -1227,8 +1431,7 @@ int main(int argc, char *argv[]) {
                 << " metrics=none\n";
     }
     std::cout << "[E2-NODE] i=" << i
-              << " ran_type=" << static_cast<int>(n->id.type)
-              << " styles="
+              << " ran_type=" << static_cast<int>(n->id.type) << " styles="
               << (subscribed_styles.empty() ? "none" : subscribed_styles)
               << "\n";
   }
