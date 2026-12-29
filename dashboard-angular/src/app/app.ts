@@ -91,7 +91,7 @@ export interface A1PolicyDto {
         <div>
           <h1>
             Open RAN Near-RT RIC — Closed-Loop KPM + E2SM-RC + A1
-            <span class="version-tag">v5.0.1</span>
+            <span class="version-tag">v5.1.0</span>
           </h1>
           <p class="subtitle">
             Telemetria E2SM-KPM, Controle Determinístico E2SM-RC

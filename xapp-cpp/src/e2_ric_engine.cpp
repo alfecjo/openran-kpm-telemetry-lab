@@ -763,7 +763,7 @@ bool discover_and_subscribe_e2() {
     std::cerr << "[Erro] Nenhum no E2 conectado ao Near-RT RIC.\n";
     return false;
   }
-  std::cout << "=== xApp Closed-Loop KPM + E2SM-RC v5.0.1 (5G SA Real + C++17) "
+  std::cout << "=== xApp Closed-Loop KPM + E2SM-RC v5.1.0 (5G SA Real + C++17) "
                "Iniciado ===\n";
   std::cout << "SLA DL: " << g_cfg.sla_min_dl_kbps
             << " kbps | Trigger: " << g_cfg.rc_trigger_samples
