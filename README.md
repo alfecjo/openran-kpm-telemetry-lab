@@ -122,6 +122,19 @@ XAPP_SIMULATE_EXTRA_UES=0 ./xapp_throughput_monitor
 
 *(Note: The FlexRIC E2 Agent Emulator `./flexric/build/examples/emulator/agent/emu_agent_gnb` can also be used in place of Terminals 2–3 for synthetic E2 stress benchmarking.)*
 
+### 3. On-Demand Database Inspection (`--profile dev`)
+
+To inspect persisted `E2SM-KPM` telemetry (`kpm_telemetry_events`) and `E2SM-RC` audit logs (`ric_control_actions`) without keeping a database UI running in production, start the lightweight `Adminer` profile over a local SSH tunnel:
+
+```bash
+docker compose --profile dev up -d db-admin
+# Tunnel from workstation: ssh -L 8085:127.0.0.1:8085 <user>@<edge-host>
+# Open http://localhost:8085 (System: PostgreSQL | Server: postgres | DB: openran_telemetry)
+docker compose --profile dev rm -sf db-admin
+```
+
+![On-Demand PostgreSQL 16 Telemetry & E2SM-RC Audit Inspection via Adminer](docs/db-inspection-adminer.png)
+
 ## Future Work & Roadmap (`v6.0.0`)
 
 * **Standards-Compliant Dual-Node ARM64 Architecture — Non-RT RIC & Hybrid Python rApps (`v6.0.0`):** Decouple the analytical control plane onto a dedicated **second Raspberry Pi 5 node (`4 GB RAM`, headless Ubuntu 24.04)** exposed via an independent **Zero-Trust Cloudflare Tunnel (`https://mittag1002.com`)**, strictly adhering to **O-RAN Alliance (WG1/WG2) architectural specifications** rather than ad-hoc point-to-point shortcuts. Following official O-RAN decoupled patterns, **Python-based rApps** (`> 1 s` analytical loop on the `4 GB` SMO node) never communicate directly with xApps; instead, they interact with the Non-RT RIC over the standardized **`R1` service interface** to synthesize declarative **`A1-P` (Policy Management)** and **`A1-EI` (Enrichment Information)** payloads. These policies are transmitted asynchronously and **non-blockingly** across the encrypted **`A1` network boundary** to the `16 GB` Edge Near-RT RIC node, where the deterministic **C++17 xApp** (`< 1 s` loop) enforces them without stalling real-time 5G baseband or `E2` threads. **Realistic Scope & Subsystem Constraints:** Acknowledging the practical boundaries of every component in the testbed, the `4 GB` ARM64 node will strictly run **lightweight statistical inference and compact pre-trained models** (offloading heavy ML training to x86_64 compute), while analytical rApp logic will operate strictly over the **verified telemetry subset natively exposed by `OCUDU gNB` over ZeroMQ** (`DRB.UEThpDl/Ul` and `RRU.PrbTotDl`), without assuming commercial-grade RF channel metrics (`SINR`/`CQI`/`BLER`).
